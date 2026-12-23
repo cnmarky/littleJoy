@@ -1,0 +1,884 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LittleJoy Panel</title>
+<style>
+  :root {
+    color-scheme: dark;
+    /* High-contrast Smoked Obsidian Glass (razor-sharp even over white windows) */
+    --bg: rgba(15, 17, 22, 0.82);
+    --card: rgba(255, 255, 255, 0.055);
+    --card-inner: rgba(0, 0, 0, 0.28);
+    --card-hover: rgba(255, 255, 255, 0.11);
+    --border: rgba(255, 255, 255, 0.10);
+    --border-strong: rgba(255, 255, 255, 0.18);
+    --text: #f5f7fa;
+    --muted: rgba(226, 232, 240, 0.72);
+    --dim: rgba(148, 163, 184, 0.55);
+    --green: #34d399;
+    --green-bg: rgba(52, 211, 153, 0.26);
+    --amber: #f5bd75;
+    --amber-bg: rgba(217, 155, 82, 0.18);
+    --amber-border: rgba(217, 155, 82, 0.38);
+    --danger: #f48771;
+    --danger-bg: rgba(217, 119, 87, 0.18);
+    --danger-border: rgba(217, 119, 87, 0.38);
+    --preset-bg: rgba(255, 255, 255, 0.06);
+    --preset-active-bg: rgba(217, 119, 87, 0.20);
+    --preset-active-border: rgba(217, 119, 87, 0.82);
+    --pip-bg: rgba(0, 0, 0, 0.34);
+    --seg-active: rgba(255, 255, 255, 0.18);
+    --switch-bg: rgba(255, 255, 255, 0.14);
+    --knob: #f1f5f9;
+    --arrow-color: #a8b2c1;
+  }
+
+  * {
+    box-sizing: border-box;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "SF Pro Text", sans-serif;
+    font-size: 12.5px;
+    line-height: 1.35;
+    overflow: hidden;
+  }
+
+  .panel {
+    width: 392px;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+  }
+
+  /* Header */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 1px 2px;
+  }
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--green);
+    box-shadow: 0 0 8px rgba(52, 211, 153, 0.55);
+  }
+  .status-dot.off {
+    background: var(--dim);
+    box-shadow: none;
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .quit-pill {
+    appearance: none;
+    height: 22px;
+    padding: 0 8px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.13s ease;
+  }
+  .quit-pill:hover {
+    color: var(--danger);
+    border-color: var(--danger-border);
+    background: var(--danger-bg);
+  }
+
+  .icon-btn {
+    width: 24px;
+    height: 24px;
+    border-radius: 6px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--muted);
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 11px;
+    transition: all 0.13s ease;
+  }
+  .icon-btn:hover {
+    color: var(--text);
+    background: var(--card-hover);
+    border-color: var(--border-strong);
+  }
+
+  /* Card */
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 11px;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .card-title-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12.5px;
+    font-weight: 600;
+  }
+  .micro-badge {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--amber);
+    background: var(--amber-bg);
+    border: 1px solid var(--amber-border);
+    border-radius: 5px;
+    padding: 1px 5px;
+  }
+
+  /* Role Pills */
+  .role-box {
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 9px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .role-label {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--muted);
+  }
+  .role-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+  }
+  .role-pill {
+    appearance: none;
+    background: var(--card);
+    border: 1px solid var(--border-strong);
+    color: var(--muted);
+    border-radius: 999px;
+    padding: 3px 9px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    transition: all 0.13s ease;
+    font-family: inherit;
+  }
+  .role-pill:hover {
+    background: var(--card-hover);
+    color: var(--text);
+  }
+  .role-pill.active[data-role="c"] {
+    color: #f4b299;
+    border-color: rgba(217, 119, 87, 0.85);
+    background: rgba(217, 119, 87, 0.16);
+  }
+  .role-pill.active[data-role="k"] {
+    color: #d0c3f7;
+    border-color: rgba(148, 127, 214, 0.85);
+    background: rgba(148, 127, 214, 0.16);
+  }
+  .role-pill.active[data-role="d"] {
+    color: #f2f4f8;
+    border-color: rgba(215, 223, 239, 0.82);
+    background: rgba(215, 223, 239, 0.14);
+  }
+  .role-pill.active[data-role="w"] {
+    color: #a9c4ff;
+    border-color: rgba(78, 111, 255, 0.85);
+    background: rgba(78, 111, 255, 0.16);
+  }
+  .role-pill.active[data-role="minis"] {
+    color: #fdba74;
+    border-color: rgba(251, 146, 60, 0.85);
+    background: rgba(251, 146, 60, 0.16);
+  }
+  .role-pill.active[data-role="girl"] {
+    color: #ffb3c9;
+    border-color: rgba(255, 122, 162, 0.90);
+    background: rgba(255, 122, 162, 0.18);
+  }
+  .role-pill.active[data-role="baby"] {
+    color: #ffd8c4;
+    border-color: rgba(255, 184, 156, 0.90);
+    background: rgba(255, 184, 156, 0.18);
+  }
+
+  /* Preset cards grid */
+  .preset-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .preset-card {
+    appearance: none;
+    background: var(--preset-bg);
+    border: 1px solid var(--border);
+    border-radius: 9px;
+    padding: 8px 4px 7px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    cursor: pointer;
+    color: var(--text);
+    font-family: inherit;
+    transition: all 0.13s ease;
+  }
+  .preset-card:hover {
+    background: var(--card-hover);
+    border-color: var(--border-strong);
+  }
+  .preset-card.active {
+    background: var(--preset-active-bg);
+    border-color: var(--preset-active-border);
+    box-shadow: inset 0 0 0 1px rgba(217, 119, 87, 0.16);
+  }
+  .pip-badge {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    height: 18px;
+    padding: 0 7px;
+    border-radius: 5px;
+    background: var(--pip-bg);
+  }
+  .pip {
+    display: inline-block;
+    width: 7px;
+    height: 7px;
+    border-radius: 2px;
+  }
+  .pip-mini {
+    display: inline-block;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: #fb923c;
+  }
+  .pip-off {
+    display: inline-block;
+    width: 11px;
+    height: 4px;
+    border-radius: 999px;
+    background: #64748b;
+  }
+  .preset-title {
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--text);
+    white-space: nowrap;
+  }
+  .preset-sub {
+    font-size: 9.5px;
+    color: var(--muted);
+    white-space: nowrap;
+  }
+
+  /* Easter egg grid */
+  .action-grid {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+  }
+  .chip {
+    appearance: none;
+    background: var(--preset-bg);
+    border: 1px solid var(--border);
+    color: var(--text);
+    border-radius: 8px;
+    padding: 6px 4px;
+    font-size: 11px;
+    font-weight: 500;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.12s ease;
+    text-align: center;
+    white-space: nowrap;
+  }
+  .chip:hover {
+    background: var(--card-hover);
+    border-color: var(--border-strong);
+  }
+  .chip:active {
+    transform: scale(0.96);
+  }
+  .chip.spark {
+    border-color: var(--amber-border);
+    background: var(--amber-bg);
+    color: var(--amber);
+  }
+  .chip.spark:hover {
+    filter: brightness(1.08);
+  }
+
+  /* Settings */
+  .setting-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    font-size: 11.5px;
+    color: var(--text);
+  }
+  .seg {
+    display: inline-flex;
+    background: var(--card-inner);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 2px;
+    gap: 2px;
+  }
+  .seg button {
+    appearance: none;
+    border: none;
+    background: transparent;
+    color: var(--muted);
+    font-size: 10.5px;
+    font-weight: 500;
+    padding: 2.5px 7px;
+    border-radius: 5px;
+    cursor: pointer;
+    font-family: inherit;
+    transition: all 0.12s ease;
+  }
+  .seg button:hover {
+    color: var(--text);
+  }
+  .seg button.active {
+    background: var(--seg-active);
+    color: var(--text);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
+  }
+
+  input.date-input {
+    appearance: none;
+    -webkit-appearance: none;
+    background: var(--card-inner);
+    border: 1px solid var(--border-strong);
+    color: var(--text);
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+    color-scheme: dark;
+  }
+
+  /* 2x2 switches grid */
+  .switch-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px 16px;
+    padding-top: 2px;
+  }
+  .switch-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    color: var(--text);
+  }
+  .switch {
+    position: relative;
+    width: 32px;
+    height: 18px;
+    border-radius: 999px;
+    background: var(--switch-bg);
+    border: 1px solid var(--border-strong);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: var(--knob);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.22);
+    transition: transform 0.15s ease, background 0.15s ease;
+  }
+  .switch.on {
+    background: var(--green-bg);
+    border-color: var(--green);
+  }
+  .switch.on::after {
+    transform: translateX(14px);
+    background: var(--green);
+  }
+</style>
+</head>
+<body>
+<div class="panel" id="panel-root">
+  <!-- Header -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <span class="status-dot" id="status-dot"></span>
+      <span id="stage-label">桌宠舞台 · 四宠+迷你蟹</span>
+    </div>
+    <div class="topbar-right">
+      <span id="count-label">7 只登场</span>
+      <button class="quit-pill" id="btn-quit" title="退出 LittleJoy">退出</button>
+    </div>
+  </div>
+
+  <!-- Roster Card -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span>桌宠阵容</span>
+        <span class="micro-badge">可自由组合</span>
+      </div>
+      <button class="icon-btn" id="btn-reset" title="恢复全员 7 只">↺</button>
+    </div>
+
+    <div class="role-box">
+      <div class="role-label">登场角色</div>
+      <div class="role-pills">
+        <button class="role-pill" data-role="c">火蟹</button>
+        <button class="role-pill" data-role="k">暗影猫</button>
+        <button class="role-pill" data-role="d">星尘龙</button>
+        <button class="role-pill" data-role="w">深海鲸</button>
+        <button class="role-pill" data-role="minis">迷你蟹 ×3</button>
+        <button class="role-pill" data-role="girl">小柒</button>
+        <button class="role-pill" data-role="baby">小不点</button>
+      </div>
+    </div>
+
+    <div class="preset-grid">
+      <button class="preset-card" data-preset="all">
+        <span class="pip-badge">
+          <span class="pip" style="background:#d97757"></span>
+          <span class="pip" style="background:#947fd6"></span>
+          <span class="pip" style="background:#d7dfef"></span>
+          <span class="pip" style="background:#4e6fff"></span>
+          <span class="pip" style="background:#ff7aa2;border-radius:50%"></span>
+          <span class="pip" style="background:#ffd0b8;border-radius:50%"></span>
+        </span>
+        <span class="preset-title">全家福</span>
+        <span class="preset-sub">全员 9 只</span>
+      </button>
+
+      <button class="preset-card" data-preset="crab">
+        <span class="pip-badge">
+          <span class="pip" style="background:#d97757"></span>
+          <span class="pip" style="background:#947fd6"></span>
+        </span>
+        <span class="preset-title">经典双宠</span>
+        <span class="preset-sub">火蟹+猫</span>
+      </button>
+
+      <button class="preset-card" data-preset="minis">
+        <span class="pip-badge">
+          <span class="pip" style="background:#d97757"></span>
+          <span class="pip" style="background:#947fd6"></span>
+          <span class="pip-mini"></span><span class="pip-mini"></span><span class="pip-mini"></span>
+        </span>
+        <span class="preset-title">双宠 + 迷你</span>
+        <span class="preset-sub">双宠+迷你蟹</span>
+      </button>
+
+      <button class="preset-card" data-preset="quad">
+        <span class="pip-badge">
+          <span class="pip" style="background:#d97757"></span>
+          <span class="pip" style="background:#947fd6"></span>
+          <span class="pip" style="background:#d7dfef"></span>
+          <span class="pip" style="background:#4e6fff"></span>
+        </span>
+        <span class="preset-title">四大主宠</span>
+        <span class="preset-sub">蟹猫龙鲸</span>
+      </button>
+
+      <button class="preset-card" data-preset="sisters">
+        <span class="pip-badge">
+          <span class="pip" style="background:#ff7aa2;border-radius:50%"></span>
+          <span class="pip" style="background:#ffd0b8;border-radius:50%"></span>
+        </span>
+        <span class="preset-title">姐妹花</span>
+        <span class="preset-sub">小柒+小不点</span>
+      </button>
+
+      <button class="preset-card" data-preset="off">
+        <span class="pip-badge">
+          <span class="pip-off"></span>
+        </span>
+        <span class="preset-title">全部休息</span>
+        <span class="preset-sub">隐藏留栏</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Easter Eggs -->
+  <div class="card">
+    <div class="card-head">
+      <div class="card-title-row">
+        <span>互动小彩蛋</span>
+        <span class="micro-badge">气球/泡泡可戳</span>
+      </div>
+    </div>
+    <div class="action-grid">
+      <button class="chip spark" data-action="fireworks">烟花派对</button>
+      <button class="chip spark" data-action="meteor">流星许愿</button>
+      <button class="chip spark" data-action="balloons">气球飘起</button>
+      <button class="chip spark" data-action="rainbow">彩虹星雨</button>
+      <button class="chip spark" data-action="disco">蹦迪模式</button>
+      <button class="chip spark" data-action="superJump">全部起飞</button>
+      <button class="chip spark" data-action="bubbles">泡泡浴</button>
+      <button class="chip spark" data-action="sakura">樱花飘落</button>
+      <button class="chip spark" data-action="snow">漫天飞雪</button>
+      <button class="chip spark" data-action="hearts">爱心爆发</button>
+      <button class="chip" data-action="stack">叠罗汉</button>
+      <button class="chip" data-action="unstack">散开</button>
+    </div>
+  </div>
+
+  <!-- Settings -->
+  <div class="card">
+    <div class="card-title-row"><span>外观与开关</span></div>
+
+    <div class="setting-row">
+      <span>宠物大小</span>
+      <div class="seg" id="seg-scale">
+        <button data-val="1">1x</button>
+        <button data-val="1.25">1.25x</button>
+        <button data-val="1.5">1.5x</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <span>停靠位置</span>
+      <div class="seg" id="seg-dock">
+        <button data-val="aboveDock">程序坞上方</button>
+        <button data-val="screenBottom">屏幕最底部</button>
+      </div>
+    </div>
+
+    <div class="setting-row">
+      <span>小不点预产期</span>
+      <input type="date" class="date-input" id="input-due" value="2027-06-27" />
+    </div>
+
+    <div class="switch-grid">
+      <div class="switch-item">
+        <span>跟着鼠标</span>
+        <div class="switch" id="sw-follow"></div>
+      </div>
+      <div class="switch-item">
+        <span>开机自启</span>
+        <div class="switch" id="sw-login"></div>
+      </div>
+      <div class="switch-item">
+        <span>互动音效</span>
+        <div class="switch on" id="sw-sound"></div>
+      </div>
+      <div class="switch-item">
+        <span>始终置顶</span>
+        <div class="switch on" id="sw-top"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+  (function () {
+    const SPECIES = ['c', 'k', 'd', 'w'];
+    let state = {
+      squad: 'quad-minis',
+      scale: 1.25,
+      winterMode: 'auto',
+      dockMode: 'aboveDock',
+      alwaysOnTop: true,
+      soundEnabled: true,
+      followCursor: false,
+      launchAtLogin: false,
+      girlEnabled: true,
+      babyEnabled: true,
+      babyDueDate: '2027-06-27',
+    };
+
+    function send(type, payload) {
+      if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.panel) {
+        window.webkit.messageHandlers.panel.postMessage({ type, ...(payload || {}) });
+      }
+    }
+
+    function reportHeight() {
+      const root = document.getElementById('panel-root');
+      if (!root) return;
+      const h = Math.ceil(root.getBoundingClientRect().height);
+      if (h > 100) send('resize', { height: h });
+    }
+
+    function parseSquad(spec) {
+      const s = String(spec || 'off').trim();
+      const presets = {
+        off: { c: 0, k: 0, d: 0, w: 0, minis: false },
+        crab: { c: 1, k: 1, d: 0, w: 0, minis: false },
+        dual: { c: 1, k: 1, d: 0, w: 0, minis: false },
+        minis: { c: 1, k: 1, d: 0, w: 0, minis: true },
+        quad: { c: 1, k: 1, d: 1, w: 1, minis: false },
+        'quad-minis': { c: 1, k: 1, d: 1, w: 1, minis: true },
+      };
+      if (presets[s]) return { ...presets[s] };
+      const out = { c: 0, k: 0, d: 0, w: 0, minis: /\+m$|minis$/.test(s) };
+      for (const sp of SPECIES) {
+        const m = new RegExp(sp + '(\\d)').exec(s);
+        if (m && Number(m[1]) > 0) out[sp] = 1;
+      }
+      return out;
+    }
+
+    function encodeSquad(r) {
+      const c = r.c ? 1 : 0, k = r.k ? 1 : 0, d = r.d ? 1 : 0, w = r.w ? 1 : 0;
+      const m = !!r.minis;
+      const total = c + k + d + w;
+      if (total === 0 && !m) return 'off';
+      if (c && k && !d && !w) return m ? 'minis' : 'crab';
+      if (c && k && d && w) return m ? 'quad-minis' : 'quad';
+      const parts = [];
+      if (c) parts.push('c1');
+      if (k) parts.push('k1');
+      if (d) parts.push('d1');
+      if (w) parts.push('w1');
+      return 'r:' + parts.join(',') + (m ? '+m' : '');
+    }
+
+    function squadLabel(spec, r) {
+      const map = {
+        off: '全部休息',
+        crab: '经典双宠',
+        dual: '经典双宠',
+        minis: '双宠+迷你蟹',
+        quad: '四宠全员',
+        'quad-minis': '四宠+迷你蟹',
+      };
+      if (map[spec]) return map[spec];
+      const names = [];
+      if (r.c) names.push('蟹');
+      if (r.k) names.push('猫');
+      if (r.d) names.push('龙');
+      if (r.w) names.push('鲸');
+      if (r.minis) names.push('迷你');
+      return names.join('+') || '自定义';
+    }
+
+    function render() {
+      const r = parseSquad(state.squad);
+      const totalCount = (r.c ? 1 : 0) + (r.k ? 1 : 0) + (r.d ? 1 : 0) + (r.w ? 1 : 0) + (r.minis ? 3 : 0) + (state.girlEnabled ? 1 : 0) + (state.babyEnabled ? 1 : 0);
+
+      const dot = document.getElementById('status-dot');
+      dot.className = 'status-dot' + (totalCount === 0 ? ' off' : '');
+      const titleName = (state.squad === 'quad-minis' && state.girlEnabled && state.babyEnabled)
+        ? '全家福'
+        : (state.squad === 'off' && state.girlEnabled && state.babyEnabled)
+          ? '姐妹花'
+          : (state.squad === 'off' && !state.girlEnabled && !state.babyEnabled)
+            ? '全部休息'
+            : squadLabel(state.squad, r) + (state.girlEnabled ? '+小柒' : '') + (state.babyEnabled ? '+小不点' : '');
+      document.getElementById('stage-label').textContent = '桌宠舞台 · ' + titleName;
+      document.getElementById('count-label').textContent = totalCount === 0 ? '已隐藏' : `${totalCount} 只登场`;
+
+      document.querySelectorAll('.role-pill').forEach((btn) => {
+        const key = btn.getAttribute('data-role');
+        if (key === 'girl') btn.classList.toggle('active', !!state.girlEnabled);
+        else if (key === 'baby') btn.classList.toggle('active', !!state.babyEnabled);
+        else btn.classList.toggle('active', key === 'minis' ? r.minis : r[key] > 0);
+      });
+
+      document.querySelectorAll('.preset-card').forEach((card) => {
+        const p = card.getAttribute('data-preset');
+        let isActive = false;
+        if (p === 'all') {
+          isActive = (state.squad === 'quad-minis' && !!state.girlEnabled && !!state.babyEnabled);
+        } else if (p === 'sisters') {
+          isActive = (state.squad === 'off' && !!state.girlEnabled && !!state.babyEnabled);
+        } else if (p === 'off') {
+          isActive = (state.squad === 'off' && !state.girlEnabled && !state.babyEnabled);
+        } else {
+          isActive = (p === state.squad && !state.girlEnabled && !state.babyEnabled);
+        }
+        card.classList.toggle('active', isActive);
+      });
+
+      document.querySelectorAll('#seg-scale button').forEach((b) => {
+        b.classList.toggle('active', Math.abs(Number(b.getAttribute('data-val')) - Number(state.scale)) < 0.01);
+      });
+      document.querySelectorAll('#seg-dock button').forEach((b) => {
+        b.classList.toggle('active', b.getAttribute('data-val') === state.dockMode);
+      });
+
+      document.getElementById('input-due').value = state.babyDueDate || '2027-06-27';
+      document.getElementById('sw-follow').classList.toggle('on', !!state.followCursor);
+      document.getElementById('sw-login').classList.toggle('on', !!state.launchAtLogin);
+      document.getElementById('sw-sound').classList.toggle('on', !!state.soundEnabled);
+      document.getElementById('sw-top').classList.toggle('on', !!state.alwaysOnTop);
+
+      requestAnimationFrame(reportHeight);
+    }
+
+    document.querySelectorAll('.role-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const key = btn.getAttribute('data-role');
+        if (key === 'girl') {
+          state.girlEnabled = !state.girlEnabled;
+          render();
+          send('setGirlEnabled', { value: state.girlEnabled });
+          return;
+        }
+        if (key === 'baby') {
+          state.babyEnabled = !state.babyEnabled;
+          render();
+          send('setBabyEnabled', { value: state.babyEnabled });
+          return;
+        }
+        const r = parseSquad(state.squad);
+        if (key === 'minis') r.minis = !r.minis;
+        else r[key] = r[key] ? 0 : 1;
+        state.squad = encodeSquad(r);
+        render();
+        send('setSquad', { value: state.squad });
+      });
+    });
+
+    document.querySelectorAll('.preset-card').forEach((card) => {
+      card.addEventListener('click', () => {
+        const preset = card.getAttribute('data-preset');
+        if (preset === 'all') {
+          state.squad = 'quad-minis';
+          state.girlEnabled = true;
+          state.babyEnabled = true;
+        } else if (preset === 'sisters') {
+          state.squad = 'off';
+          state.girlEnabled = true;
+          state.babyEnabled = true;
+        } else if (preset === 'off') {
+          state.squad = 'off';
+          state.girlEnabled = false;
+          state.babyEnabled = false;
+        } else {
+          state.squad = preset;
+          state.girlEnabled = false;
+          state.babyEnabled = false;
+        }
+        render();
+        send('setSquad', { value: state.squad });
+        send('setGirlEnabled', { value: state.girlEnabled });
+        send('setBabyEnabled', { value: state.babyEnabled });
+      });
+    });
+
+    document.getElementById('btn-reset').addEventListener('click', () => {
+      state.squad = 'quad-minis';
+      state.girlEnabled = true;
+      state.babyEnabled = true;
+      render();
+      send('setSquad', { value: 'quad-minis' });
+      send('setGirlEnabled', { value: true });
+      send('setBabyEnabled', { value: true });
+    });
+
+    document.querySelectorAll('.chip[data-action]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        send('action', { value: btn.getAttribute('data-action') });
+      });
+    });
+
+    document.querySelectorAll('#seg-scale button').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.scale = Number(b.getAttribute('data-val'));
+        render();
+        send('setScale', { value: state.scale });
+      });
+    });
+
+    document.querySelectorAll('#seg-dock button').forEach((b) => {
+      b.addEventListener('click', () => {
+        state.dockMode = b.getAttribute('data-val');
+        render();
+        send('setDockMode', { value: state.dockMode });
+      });
+    });
+
+    document.getElementById('input-due').addEventListener('change', (e) => {
+      state.babyDueDate = e.target.value || '2027-06-27';
+      send('setBabyDueDate', { value: state.babyDueDate });
+    });
+
+    document.getElementById('sw-follow').addEventListener('click', () => {
+      state.followCursor = !state.followCursor;
+      render();
+      send('setFollowCursor', { value: state.followCursor });
+    });
+
+    document.getElementById('sw-login').addEventListener('click', () => {
+      state.launchAtLogin = !state.launchAtLogin;
+      render();
+      send('setLaunchAtLogin', { value: state.launchAtLogin });
+    });
+
+    document.getElementById('sw-sound').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      render();
+      send('setSound', { value: state.soundEnabled });
+    });
+
+    document.getElementById('sw-top').addEventListener('click', () => {
+      state.alwaysOnTop = !state.alwaysOnTop;
+      render();
+      send('setAlwaysOnTop', { value: state.alwaysOnTop });
+    });
+
+    document.getElementById('btn-quit').addEventListener('click', () => send('quit'));
+
+    window.LittleJoyPanel = {
+      setState(next) {
+        if (!next || typeof next !== 'object') return;
+        state = { ...state, ...next };
+        render();
+      },
+    };
+
+    render();
+    send('ready');
+    setTimeout(reportHeight, 120);
+  })();
+</script>
+</body>
+</html>

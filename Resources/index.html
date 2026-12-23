@@ -1,0 +1,1526 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-ag-cs-win-blur="0" data-ag-cs-theme="light" data-ag-cs-ignore-rm="1">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>LittleJoy</title>
+<style>
+  :root {
+    --ag-e1: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-user-drag: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: transparent !important;
+    pointer-events: auto;
+    font-family: -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  #fx-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100vw;
+    height: 100vh;
+    pointer-events: none;
+    z-index: 40;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  #disco-overlay {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 1;
+    opacity: 0;
+    transition: opacity 0.35s ease;
+    background:
+      radial-gradient(28% 70% at 20% 100%, rgba(255, 95, 162, 0.24), transparent 72%),
+      radial-gradient(28% 70% at 50% 100%, rgba(92, 225, 230, 0.22), transparent 72%),
+      radial-gradient(28% 70% at 80% 100%, rgba(255, 214, 92, 0.22), transparent 72%);
+  }
+  #disco-overlay.active {
+    opacity: 1;
+    animation: discoPulse 0.45s steps(2, end) infinite;
+  }
+  @keyframes discoPulse {
+    0% { filter: hue-rotate(0deg) brightness(1.0); }
+    50% { filter: hue-rotate(90deg) brightness(1.25); }
+    100% { filter: hue-rotate(180deg) brightness(1.05); }
+  }
+  #stage-scaler {
+    position: fixed;
+    left: 0;
+    bottom: 0;
+    width: 100vw;
+    height: 100vh;
+    transform-origin: left bottom;
+    pointer-events: none;
+    z-index: 10;
+  }
+  #pet-stage.ag-cs-crab {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    user-select: none;
+    transition: opacity 0.15s ease;
+    overflow: visible;
+  }
+  .ag-v2-mascot-actor {
+    position: absolute;
+    inset: auto auto 0 0;
+    width: 96px;
+    height: 84px;
+    pointer-events: auto;
+    cursor: grab;
+    touch-action: none;
+    transition: transform 0.22s var(--ag-e1);
+    outline: 0;
+  }
+  .ag-v2-mascot-actor:focus,
+  .ag-v2-mascot-actor:focus-visible {
+    outline: 0 !important;
+    box-shadow: none !important;
+  }
+  .ag-v2-mascot-actor::after {
+    content: "";
+    position: absolute;
+    left: 50%;
+    bottom: 5px;
+    width: 44px;
+    height: 8px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: radial-gradient(50% 50% at 50% 50%, rgba(15, 23, 42, 0.34), rgba(15, 23, 42, 0.12) 58%, rgba(15, 23, 42, 0));
+    pointer-events: none;
+    z-index: 0;
+  }
+  .ag-v2-mascot-canvas {
+    position: relative;
+    z-index: 1;
+    width: 96px;
+    height: 84px;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    pointer-events: none;
+  }
+  .ag-v2-mini-pile {
+    position: absolute;
+    left: 12px;
+    bottom: 1px;
+    height: 32px;
+    display: none;
+    align-items: flex-end;
+    pointer-events: none;
+    z-index: 20;
+  }
+  .ag-v2-mini-crab-canvas {
+    position: absolute;
+    inset: auto auto 0 0;
+    width: 40px;
+    height: 32px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    pointer-events: auto;
+    cursor: grab;
+    transition: transform 0.1s linear;
+  }
+  .ag-v2-mascot-actor:active,
+  .ag-v2-mascot-actor[data-direct="1"],
+  .ag-v2-mini-crab-canvas:active,
+  .ag-v2-mini-crab-canvas[data-direct="1"] {
+    transition: none !important;
+    will-change: transform;
+  }
+  .ag-v2-mascot-actor:active,
+  .ag-v2-mascot-actor[data-dragging="1"],
+  .ag-v2-mini-crab-canvas:active,
+  .ag-v2-mini-crab-canvas[data-dragging="1"] {
+    cursor: grabbing !important;
+  }
+  .ag-v2-mini-crab-canvas.mini-disco {
+    animation: miniDisco 0.34s ease-in-out infinite alternate;
+  }
+  .ag-v2-mini-crab-canvas.mini-rocket {
+    animation: miniRocket 0.9s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  .ag-v2-mini-crab-canvas.mini-hop {
+    animation: miniHop 0.42s ease-out 3;
+  }
+  @keyframes miniDisco {
+    0% { bottom: 0px; filter: drop-shadow(0 0 0px transparent); }
+    100% { bottom: 26px; filter: drop-shadow(0 0 8px rgba(255, 214, 92, 0.95)); }
+  }
+  @keyframes miniRocket {
+    0% { bottom: 0px; }
+    35% { bottom: 138px; filter: drop-shadow(0 8px 10px rgba(255, 170, 80, 0.85)); }
+    72% { bottom: 0px; }
+    85% { bottom: 28px; }
+    100% { bottom: 0px; filter: none; }
+  }
+  @keyframes miniHop {
+    0%, 100% { bottom: 0px; }
+    50% { bottom: 22px; }
+  }
+  #pet-stage[data-hide-habitat="1"] .ag-v2-habitat-prop,
+  #pet-stage[data-hide-habitat="1"] [data-ag-habitat-prop],
+  #pet-stage[data-hide-habitat="1"] .ag-prism-habitat-prop {
+    display: none !important;
+    visibility: hidden !important;
+    opacity: 0 !important;
+  }
+</style>
+<script>
+  // Keep pets alive even when the floating desktop window is unfocused!
+  (function () {
+    const origAdd = window.addEventListener.bind(window);
+    window.addEventListener = function (type, listener, options) {
+      if (type === 'blur') return;
+      return origAdd(type, listener, options);
+    };
+    setInterval(() => {
+      document.documentElement.setAttribute('data-ag-cs-win-blur', '0');
+    }, 2000);
+  })();
+</script>
+</head>
+<body>
+  <div id="disco-overlay"></div>
+  <div id="stage-scaler">
+    <div id="pet-stage" class="ag-cs-crab ag-cs-dual-stage" data-ready="1" data-hide-habitat="1"></div>
+  </div>
+  <canvas id="fx-canvas"></canvas>
+
+  <script src="dual-mascot-rig.js"></script>
+  <script src="girl-pet.js"></script>
+  <script src="baby-pet.js"></script>
+  <script>
+    (function () {
+      const stageEl = document.getElementById('pet-stage');
+      const scalerEl = document.getElementById('stage-scaler');
+      const discoOverlay = document.getElementById('disco-overlay');
+      const fxCanvas = document.getElementById('fx-canvas');
+      const fxCtx = fxCanvas.getContext('2d');
+      const rig = window.__agDualMascotRig;
+
+      let state = {
+        squad: 'quad-minis',
+        scale: 1.25,
+        paused: false,
+        soundEnabled: true,
+        followCursor: false,
+        girlEnabled: true,
+        babyEnabled: true,
+        babyDueDate: '2027-06-27',
+        camp: 'gemini',
+      };
+
+      const rightReservePx = () => (state.babyEnabled ? 44 : 16);
+
+      // ============================================================
+      // 8-bit Cute Sound Synthesizer (Zero external audio files!)
+      // ============================================================
+      let audioCtx = null;
+      function resetAudio() {
+        if (audioCtx) {
+          try { audioCtx.close(); } catch {}
+          audioCtx = null;
+        }
+        return ensureAudio();
+      }
+      function ensureAudio() {
+        if (!state.soundEnabled) return null;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return null;
+        if (audioCtx && (audioCtx.state === 'closed' || audioCtx.state === 'interrupted')) {
+          try { audioCtx.close(); } catch {}
+          audioCtx = null;
+        }
+        if (!audioCtx) {
+          try { audioCtx = new AC(); } catch { return null; }
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {
+            try { audioCtx.close(); } catch {}
+            audioCtx = null;
+            try {
+              audioCtx = new AC();
+              audioCtx.resume().catch(() => {});
+            } catch {}
+          });
+        }
+        return audioCtx;
+      }
+
+      function tone(freq, endFreq, dur, type = 'triangle', vol = 0.09, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const t0 = ctx.currentTime + delay;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, t0);
+        if (endFreq && endFreq !== freq) {
+          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + dur);
+        }
+        gain.gain.setValueAtTime(0.0001, t0);
+        gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(t0);
+        osc.stop(t0 + dur + 0.02);
+      }
+
+      function playNoisePop(dur = 0.08, vol = 0.06, delay = 0) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const sampleCount = Math.floor(ctx.sampleRate * dur);
+        const buf = ctx.createBuffer(1, sampleCount, ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < sampleCount; i++) {
+          data[i] = (Math.random() * 2 - 1) * (1 - i / sampleCount);
+        }
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        const filter = ctx.createBiquadFilter();
+        filter.type = 'bandpass';
+        filter.frequency.value = 1400;
+        filter.Q.value = 1.2;
+        const gain = ctx.createGain();
+        const t0 = ctx.currentTime + delay;
+        gain.gain.setValueAtTime(vol, t0);
+        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(filter);
+        filter.connect(gain);
+        gain.connect(ctx.destination);
+        src.start(t0);
+      }
+
+      const SFX = {
+        poke() {
+          tone(520, 780, 0.08, 'triangle', 0.09, 0);
+          tone(780, 1040, 0.09, 'sine', 0.07, 0.05);
+        },
+        grab() {
+          tone(340, 560, 0.07, 'sine', 0.08, 0);
+        },
+        drop() {
+          tone(460, 210, 0.11, 'triangle', 0.07, 0);
+        },
+        toss() {
+          tone(300, 920, 0.16, 'triangle', 0.09, 0);
+          tone(920, 620, 0.12, 'sine', 0.06, 0.14);
+        },
+        fireworks() {
+          [0, 0.24, 0.48, 0.72, 1.0].forEach((d, i) => {
+            tone(220 + i * 35, 760 + i * 60, 0.13, 'sine', 0.05, d);
+            playNoisePop(0.11, 0.07, d + 0.13);
+            tone(980 + i * 90, 1320 + i * 40, 0.08, 'triangle', 0.05, d + 0.14);
+          });
+        },
+        meteor() {
+          [0, 0.32, 0.68].forEach((d, i) => {
+            tone(1480 - i * 120, 420, 0.34, 'sine', 0.065, d);
+            tone(1180 - i * 90, 760, 0.22, 'triangle', 0.04, d + 0.06);
+          });
+        },
+        balloons() {
+          [0, 0.12, 0.24, 0.38].forEach((d, i) => {
+            tone(320 + i * 80, 640 + i * 110, 0.11, 'sine', 0.065, d);
+          });
+        },
+        pop() {
+          tone(680, 180, 0.05, 'square', 0.035, 0);
+          playNoisePop(0.04, 0.04, 0);
+        },
+        rainbow() {
+          [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
+            tone(f, f * 1.02, 0.18, 'triangle', 0.065, i * 0.065);
+          });
+        },
+        superJump() {
+          tone(210, 880, 0.22, 'square', 0.045, 0);
+          tone(280, 1080, 0.22, 'triangle', 0.06, 0.08);
+          tone(360, 1280, 0.18, 'sine', 0.06, 0.16);
+        },
+        disco() {
+          const notes = [330, 330, 440, 392, 330, 294, 330, 440, 523, 494, 440, 392];
+          notes.forEach((f, i) => {
+            tone(f, f, 0.11, 'square', 0.032, i * 0.14);
+            if (i % 2 === 0) tone(f / 2, f / 2, 0.09, 'triangle', 0.055, i * 0.14);
+          });
+        },
+        celebrate() {
+          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+            tone(f, f, 0.15, 'triangle', 0.07, i * 0.08);
+          });
+          tone(1046.5, 1174.6, 0.26, 'sine', 0.07, 0.34);
+        },
+        hop() {
+          tone(420, 680, 0.1, 'triangle', 0.07, 0);
+          tone(540, 780, 0.1, 'sine', 0.055, 0.14);
+        },
+        stack() {
+          [320, 440, 580].forEach((f, i) => tone(f, f * 1.1, 0.08, 'triangle', 0.065, i * 0.07));
+        },
+        girlHeart() {
+          tone(659.25, 880, 0.11, 'sine', 0.075, 0);
+          tone(880, 1174.66, 0.16, 'triangle', 0.07, 0.08);
+        },
+        girlSpin() {
+          [587.3, 698.5, 880, 1174.7].forEach((f, i) => tone(f, f * 1.05, 0.09, 'sine', 0.06, i * 0.055));
+        },
+        girlShy() {
+          tone(523.25, 587.33, 0.12, 'sine', 0.06, 0);
+          tone(659.25, 622.25, 0.14, 'sine', 0.055, 0.09);
+        },
+        girlWave() {
+          [523.25, 659.25, 783.99].forEach((f, i) => tone(f, f, 0.10, 'triangle', 0.065, i * 0.08));
+        },
+        girlSparkle() {
+          [784, 1046.5, 1318.5, 1568].forEach((f, i) => tone(f, f * 1.04, 0.12, 'triangle', 0.06, i * 0.05));
+          playNoisePop(0.08, 0.05, 0.16);
+        },
+        babyHeartbeat() {
+          // Soft warm lullaby double-chime + gentle heartbeat thump
+          tone(180, 120, 0.11, 'sine', 0.07, 0);
+          tone(160, 110, 0.12, 'sine', 0.055, 0.14);
+          tone(587.33, 659.25, 0.20, 'sine', 0.045, 0.08);
+          tone(880, 880, 0.26, 'sine', 0.04, 0.22);
+        },
+        bubblePop() {
+          tone(520, 1200, 0.06, 'sine', 0.055, 0);
+          playNoisePop(0.035, 0.03, 0.02);
+        },
+        bubbles() {
+          [0, 0.10, 0.22, 0.36, 0.52].forEach((d, i) => {
+            tone(420 + i * 90, 760 + i * 110, 0.09, 'sine', 0.045, d);
+          });
+        },
+        sakura() {
+          [784, 659.25, 587.33, 659.25, 880].forEach((f, i) => {
+            tone(f, f * 0.99, 0.26, 'sine', 0.04, i * 0.14);
+          });
+        },
+        snow() {
+          [1046.5, 987.77, 1318.5, 1174.66, 1567.98].forEach((f, i) => {
+            tone(f, f, 0.28, 'sine', 0.032, i * 0.16);
+          });
+        },
+        hearts() {
+          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
+            tone(f, f * 1.01, 0.22, 'triangle', 0.055, i * 0.075);
+          });
+        },
+      };
+
+      // ============================================================
+      // Pixel FX Canvas Engine (Fireworks / Meteors / Balloons / Rainbow)
+      // ============================================================
+      let particles = [];
+      let balloons = [];
+      let bubbles = [];
+      let meteors = [];
+      let fxRaf = 0;
+      let discoTimer = 0;
+
+      function resizeFx() {
+        fxCanvas.width = window.innerWidth;
+        fxCanvas.height = window.innerHeight;
+      }
+      resizeFx();
+
+      function startFxLoop() {
+        if (!fxRaf) fxRaf = requestAnimationFrame(stepFx);
+      }
+
+      const PALETTE = ['#ff6b9d', '#ffd166', '#06d6a0', '#4cc9f0', '#b388ff', '#ff9f43', '#ffffff'];
+
+      function spawnFireworkBurst(cx, cy, color) {
+        const col = color || PALETTE[Math.floor(Math.random() * PALETTE.length)];
+        const count = 26;
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.2;
+          const spd = 1.6 + Math.random() * 4.4;
+          particles.push({
+            kind: 'spark',
+            x: cx,
+            y: cy,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.6,
+            size: Math.random() < 0.4 ? 6 : 4,
+            color: Math.random() < 0.25 ? '#ffffff' : col,
+            life: 0,
+            maxLife: 42 + Math.random() * 28,
+            gravity: 0.08,
+          });
+        }
+      }
+
+      function spawnFireworksShow() {
+        const w = fxCanvas.width;
+        const h = fxCanvas.height;
+        [0, 240, 480, 720, 1000].forEach((delay, idx) => {
+          setTimeout(() => {
+            const cx = w * (0.16 + Math.random() * 0.68);
+            const cy = h * (0.16 + Math.random() * 0.34);
+            spawnFireworkBurst(cx, cy, PALETTE[idx % PALETTE.length]);
+            startFxLoop();
+          }, delay);
+        });
+      }
+
+      function spawnMeteors() {
+        const w = fxCanvas.width;
+        const h = fxCanvas.height;
+        for (let i = 0; i < 6; i++) {
+          setTimeout(() => {
+            meteors.push({
+              x: w * (0.25 + Math.random() * 0.72),
+              y: -20 - Math.random() * 40,
+              vx: -7.5 - Math.random() * 4.5,
+              vy: 4.0 + Math.random() * 2.5,
+              color: PALETTE[i % (PALETTE.length - 1)],
+              life: 0,
+              maxLife: 55 + Math.random() * 20,
+              trail: [],
+            });
+            startFxLoop();
+          }, i * 190);
+        }
+      }
+
+      function spawnBalloons() {
+        const w = fxCanvas.width;
+        const h = fxCanvas.height;
+        const count = 12;
+        for (let i = 0; i < count; i++) {
+          balloons.push({
+            x: w * (0.08 + Math.random() * 0.84),
+            y: h + 30 + Math.random() * 140,
+            vy: -(1.3 + Math.random() * 1.4),
+            swayPhase: Math.random() * Math.PI * 2,
+            swayAmp: 0.4 + Math.random() * 0.9,
+            color: PALETTE[i % (PALETTE.length - 1)],
+            size: 16 + Math.floor(Math.random() * 6),
+            popY: h * (0.08 + Math.random() * 0.25),
+          });
+        }
+        startFxLoop();
+      }
+
+      function spawnRainbowRain() {
+        const w = fxCanvas.width;
+        const colors = ['#ff6b6b', '#ffa94d', '#ffd43b', '#69db7c', '#4dabf7', '#b197fc', '#f783ac'];
+        for (let i = 0; i < 55; i++) {
+          setTimeout(() => {
+            particles.push({
+              kind: Math.random() < 0.45 ? 'star' : 'heart',
+              x: Math.random() * w,
+              y: -16 - Math.random() * 30,
+              vx: (Math.random() - 0.5) * 1.2,
+              vy: 2.2 + Math.random() * 2.4,
+              size: 5 + Math.floor(Math.random() * 4),
+              color: colors[i % colors.length],
+              life: 0,
+              maxLife: 130 + Math.random() * 45,
+              gravity: 0.02,
+            });
+            startFxLoop();
+          }, i * 38);
+        }
+      }
+
+      function spawnBubbles() {
+        const w = fxCanvas.width;
+        const h = fxCanvas.height;
+        for (let i = 0; i < 18; i++) {
+          bubbles.push({
+            x: w * (0.06 + Math.random() * 0.88),
+            y: h + 16 + Math.random() * 140,
+            vy: -(0.9 + Math.random() * 1.1),
+            swayPhase: Math.random() * Math.PI * 2,
+            swayAmp: 0.45 + Math.random() * 0.75,
+            r: 10 + Math.floor(Math.random() * 10),
+            hue: Math.floor(Math.random() * 360),
+            popY: h * (0.06 + Math.random() * 0.26),
+          });
+        }
+        startFxLoop();
+      }
+
+      function spawnSakura() {
+        const w = fxCanvas.width;
+        const colors = ['#ffb3c9', '#ff99b8', '#ffd6e5', '#ffe3ec', '#ff8fab'];
+        for (let i = 0; i < 52; i++) {
+          setTimeout(() => {
+            particles.push({
+              kind: 'petal',
+              x: Math.random() * (w + 160),
+              y: -14 - Math.random() * 24,
+              vx: -(1.2 + Math.random() * 1.4),
+              vy: 1.1 + Math.random() * 1.4,
+              size: 4 + Math.floor(Math.random() * 3),
+              color: colors[i % colors.length],
+              life: 0,
+              maxLife: 210 + Math.random() * 70,
+              gravity: 0.004,
+            });
+            startFxLoop();
+          }, i * 65);
+        }
+      }
+
+      function spawnSnow() {
+        const w = fxCanvas.width;
+        for (let i = 0; i < 64; i++) {
+          setTimeout(() => {
+            particles.push({
+              kind: 'snow',
+              x: Math.random() * w,
+              y: -12 - Math.random() * 24,
+              vx: (Math.random() - 0.5) * 0.8,
+              vy: 0.85 + Math.random() * 1.1,
+              size: Math.random() < 0.4 ? 6 : 4,
+              color: '#ffffff',
+              life: 0,
+              maxLife: 240 + Math.random() * 90,
+              gravity: 0.002,
+            });
+            startFxLoop();
+          }, i * 55);
+        }
+      }
+
+      function spawnHeartBurstAll() {
+        const colors = ['#ff6b9d', '#ff8fab', '#ffb3c9', '#ffd166', '#ff7aa2'];
+        const targets = [
+          ...Array.from(stageEl.querySelectorAll('.ag-v2-mascot-actor')),
+          ...Array.from(stageEl.querySelectorAll('.ag-v2-mini-crab-canvas')),
+        ];
+        if (babyPet && babyPet.getRect) {
+          const br = babyPet.getRect();
+          if (br) targets.push({ getBoundingClientRect: () => br });
+        }
+        targets.forEach((el, idx) => {
+          const r = el.getBoundingClientRect();
+          if (!r || r.width <= 0) return;
+          const cx = r.left + r.width / 2;
+          const cy = r.top + r.height * 0.28;
+          for (let j = 0; j < 4; j++) {
+            particles.push({
+              kind: 'heart',
+              x: cx + (Math.random() - 0.5) * 26,
+              y: cy + (Math.random() - 0.5) * 12,
+              vx: (Math.random() - 0.5) * 1.6,
+              vy: -(2.2 + Math.random() * 2.2),
+              size: 6 + (j % 2) * 2,
+              color: colors[(idx + j) % colors.length],
+              life: 0,
+              maxLife: 65 + Math.random() * 25,
+              gravity: 0.03,
+            });
+          }
+        });
+        startFxLoop();
+      }
+
+      function drawPixelStar(ctx, x, y, s, color) {
+        ctx.fillStyle = color;
+        ctx.fillRect(x, y - s, s, s * 3);
+        ctx.fillRect(x - s, y, s * 3, s);
+      }
+
+      function drawPixelHeart(ctx, x, y, s, color) {
+        ctx.fillStyle = color;
+        const u = Math.max(2, Math.floor(s / 2));
+        ctx.fillRect(x - u, y - u, u, u);
+        ctx.fillRect(x + u, y - u, u, u);
+        ctx.fillRect(x - u * 2, y, u * 5, u);
+        ctx.fillRect(x - u, y + u, u * 3, u);
+        ctx.fillRect(x, y + u * 2, u, u);
+      }
+
+      function drawPixelBalloon(ctx, b) {
+        const x = Math.round(b.x);
+        const y = Math.round(b.y);
+        const s = b.size;
+        ctx.fillStyle = 'rgba(255,255,255,0.65)';
+        ctx.fillRect(x, y + s, 2, 18);
+        ctx.fillStyle = b.color;
+        ctx.fillRect(x - s / 2 + 2, y, s - 4, s);
+        ctx.fillRect(x - s / 2, y + 3, s, s - 6);
+        ctx.fillStyle = 'rgba(255,255,255,0.6)';
+        ctx.fillRect(x - s / 2 + 3, y + 3, 4, 4);
+      }
+
+      function tryPopBalloonAt(cx, cy) {
+        for (let i = balloons.length - 1; i >= 0; i--) {
+          const b = balloons[i];
+          const bx = b.x;
+          const by = b.y + b.size * 0.5;
+          const hitR = b.size * 0.95 + 8;
+          if (Math.hypot(cx - bx, cy - by) <= hitR) {
+            spawnFireworkBurst(bx, by, b.color);
+            SFX.pop();
+            balloons.splice(i, 1);
+            startFxLoop();
+            postHitboxes(true);
+            return true;
+          }
+        }
+        for (let i = bubbles.length - 1; i >= 0; i--) {
+          const b = bubbles[i];
+          if (Math.hypot(cx - b.x, cy - b.y) <= b.r + 10) {
+            for (let j = 0; j < 8; j++) {
+              const ang = (Math.PI * 2 * j) / 8;
+              particles.push({
+                kind: 'spark',
+                x: b.x,
+                y: b.y,
+                vx: Math.cos(ang) * 2.1,
+                vy: Math.sin(ang) * 2.1,
+                size: 3,
+                color: '#d8f3ff',
+                life: 0,
+                maxLife: 18,
+                gravity: 0.05,
+              });
+            }
+            SFX.bubblePop();
+            bubbles.splice(i, 1);
+            startFxLoop();
+            postHitboxes(true);
+            return true;
+          }
+        }
+        return false;
+      }
+
+      function stepFx() {
+        fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+
+        // Sparks / stars / hearts
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life++;
+          if (p.life >= p.maxLife || p.y > fxCanvas.height + 40) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.vy += p.gravity;
+          p.x += p.vx;
+          p.y += p.vy;
+          const alpha = 1 - p.life / p.maxLife;
+          fxCtx.globalAlpha = Math.max(0, Math.min(1, alpha));
+          if (p.kind === 'star') {
+            drawPixelStar(fxCtx, Math.round(p.x), Math.round(p.y), Math.max(2, Math.round(p.size / 2)), p.color);
+          } else if (p.kind === 'heart') {
+            drawPixelHeart(fxCtx, Math.round(p.x), Math.round(p.y), p.size, p.color);
+          } else if (p.kind === 'petal') {
+            fxCtx.fillStyle = p.color;
+            const px = Math.round(p.x + Math.sin(p.life * 0.12) * 3);
+            const py = Math.round(p.y);
+            fxCtx.fillRect(px, py, p.size, Math.max(2, p.size - 1));
+            fxCtx.fillRect(px + 2, py + 2, p.size - 1, Math.max(2, p.size - 2));
+          } else if (p.kind === 'snow') {
+            fxCtx.fillStyle = '#ffffff';
+            const sx = Math.round(p.x + Math.sin(p.life * 0.08) * 2);
+            const sy = Math.round(p.y);
+            fxCtx.fillRect(sx, sy, p.size, p.size);
+          } else {
+            fxCtx.fillStyle = p.color;
+            fxCtx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size);
+          }
+        }
+        fxCtx.globalAlpha = 1;
+
+        // Meteors
+        for (let i = meteors.length - 1; i >= 0; i--) {
+          const m = meteors[i];
+          m.life++;
+          m.trail.push({ x: m.x, y: m.y });
+          if (m.trail.length > 14) m.trail.shift();
+          m.x += m.vx;
+          m.y += m.vy;
+          for (let j = 0; j < m.trail.length; j++) {
+            const pt = m.trail[j];
+            const ratio = j / m.trail.length;
+            fxCtx.globalAlpha = ratio * 0.85;
+            fxCtx.fillStyle = m.color;
+            const sz = 2 + Math.round(ratio * 4);
+            fxCtx.fillRect(Math.round(pt.x), Math.round(pt.y), sz, sz);
+          }
+          fxCtx.globalAlpha = 1;
+          drawPixelStar(fxCtx, Math.round(m.x), Math.round(m.y), 4, '#ffffff');
+          if (m.life >= m.maxLife || m.x < -60 || m.y > fxCanvas.height + 60) {
+            meteors.splice(i, 1);
+          }
+        }
+
+        // Balloons
+        let balloonMoved = false;
+        for (let i = balloons.length - 1; i >= 0; i--) {
+          const b = balloons[i];
+          b.swayPhase += 0.05;
+          b.x += Math.sin(b.swayPhase) * b.swayAmp;
+          b.y += b.vy;
+          balloonMoved = true;
+          if (b.y <= b.popY) {
+            spawnFireworkBurst(b.x, b.y, b.color);
+            SFX.pop();
+            balloons.splice(i, 1);
+            continue;
+          }
+          drawPixelBalloon(fxCtx, b);
+        }
+        if (balloonMoved) postHitboxes(false);
+
+        // Poppable soap bubbles
+        let bubbleMoved = false;
+        for (let i = bubbles.length - 1; i >= 0; i--) {
+          const b = bubbles[i];
+          b.swayPhase += 0.04;
+          b.x += Math.sin(b.swayPhase) * b.swayAmp;
+          b.y += b.vy;
+          bubbleMoved = true;
+          if (b.y <= b.popY) {
+            SFX.bubblePop();
+            bubbles.splice(i, 1);
+            continue;
+          }
+          fxCtx.save();
+          fxCtx.beginPath();
+          fxCtx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
+          fxCtx.fillStyle = `hsla(${b.hue}, 90%, 82%, 0.24)`;
+          fxCtx.fill();
+          fxCtx.lineWidth = 1.5;
+          fxCtx.strokeStyle = `hsla(${b.hue}, 95%, 88%, 0.78)`;
+          fxCtx.stroke();
+          fxCtx.fillStyle = 'rgba(255,255,255,0.75)';
+          fxCtx.fillRect(Math.round(b.x - b.r * 0.45), Math.round(b.y - b.r * 0.45), 4, 4);
+          fxCtx.restore();
+        }
+        if (bubbleMoved) postHitboxes(false);
+
+        if (particles.length || balloons.length || bubbles.length || meteors.length) {
+          fxRaf = requestAnimationFrame(stepFx);
+        } else {
+          fxRaf = 0;
+        }
+      }
+
+      // ============================================================
+      // Hitbox & Pointer Tracking
+      // ============================================================
+      let isPointerDown = false;
+      let downAt = 0;
+      let downX = 0;
+      let downY = 0;
+      let lastHitSig = '';
+
+      function isWinterNow() {
+        if (state.winterMode === 'on') return true;
+        if (state.winterMode === 'off') return false;
+        const m = new Date().getMonth() + 1;
+        return m === 12 || m === 1 || m === 2;
+      }
+
+      function applyScale() {
+        const s = Math.max(0.75, Math.min(2.5, Number(state.scale) || 1.25));
+        scalerEl.style.width = (window.innerWidth / s) + 'px';
+        scalerEl.style.height = (window.innerHeight / s) + 'px';
+        scalerEl.style.transform = `scale(${s})`;
+      }
+
+      let babyPet = null;
+      let girlPet = null;
+      const ridersOnGirl = new Set();
+      let riderRaf = 0;
+
+      function releaseRider(el) {
+        if (!el || !ridersOnGirl.has(el)) return;
+        ridersOnGirl.delete(el);
+        el.style.bottom = '';
+        el.style.marginLeft = '';
+        el.style.zIndex = '';
+      }
+
+      function clearAllRiders() {
+        for (const el of Array.from(ridersOnGirl)) {
+          releaseRider(el);
+        }
+      }
+
+      function stepRiders() {
+        if (!ridersOnGirl.size || !state.girlEnabled || !girlPet || !girlPet.el) {
+          if (ridersOnGirl.size && (!state.girlEnabled || !girlPet)) clearAllRiders();
+          riderRaf = 0;
+          return;
+        }
+        const gr = girlPet.el.getBoundingClientRect();
+        const s = Math.max(0.75, Math.min(1.5, Number(state.scale) || 1.25));
+        const girlCx = gr.left + gr.width / 2;
+        const girlBunTop = gr.top + 34 * s; // top of 小柒's hair bun
+
+        let stackTop = girlBunTop;
+        for (const el of Array.from(ridersOnGirl)) {
+          if (!el.isConnected || el.getAttribute('data-dragging') === '1') {
+            releaseRider(el);
+            continue;
+          }
+          const isMini = el.classList.contains('ag-v2-mini-crab-canvas');
+          const curML = parseFloat(el.style.marginLeft) || 0;
+          const curBot = parseFloat(el.style.bottom) || 0;
+          const r = el.getBoundingClientRect();
+          const curCx = r.left + r.width / 2;
+          const curBottom = r.bottom;
+          const dx = (girlCx - curCx) / s;
+          const dy = (curBottom - stackTop) / s;
+          const nextML = Math.max(-window.innerWidth, Math.min(window.innerWidth, curML + dx));
+          const nextBot = Math.max(0, Math.min(340, curBot + dy - (isMini ? 2 : 6)));
+          el.style.marginLeft = nextML.toFixed(1) + 'px';
+          el.style.bottom = nextBot.toFixed(1) + 'px';
+          el.style.zIndex = '46';
+          stackTop -= (isMini ? 22 : 34) * s;
+        }
+        riderRaf = requestAnimationFrame(stepRiders);
+      }
+
+      function attachRiderToGirl(el) {
+        if (!el || !girlPet || el.classList.contains('lj-girl-actor')) return;
+        ridersOnGirl.add(el);
+        girlPet.react && girlPet.react('heart');
+        if (!riderRaf) riderRaf = requestAnimationFrame(stepRiders);
+      }
+
+      function postHitboxes(force) {
+        if (!window.webkit || !window.webkit.messageHandlers || !window.webkit.messageHandlers.hitboxes) return;
+        const rects = [];
+        for (const el of stageEl.querySelectorAll('.ag-v2-mascot-actor')) {
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            rects.push({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+          }
+        }
+        for (const el of stageEl.querySelectorAll('.ag-v2-mini-crab-canvas')) {
+          const cs = window.getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+          const r = el.getBoundingClientRect();
+          if (r.width > 0 && r.height > 0) {
+            rects.push({ x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) });
+          }
+        }
+        // Include poppable balloons & bubbles so kids can click to pop them!
+        for (const b of balloons) {
+          const s = b.size + 12;
+          rects.push({
+            x: Math.round(b.x - s / 2),
+            y: Math.round(b.y - 6),
+            w: Math.round(s),
+            h: Math.round(s + 4),
+          });
+        }
+        for (const b of bubbles) {
+          const s = b.r * 2 + 12;
+          rects.push({
+            x: Math.round(b.x - s / 2),
+            y: Math.round(b.y - s / 2),
+            w: Math.round(s),
+            h: Math.round(s),
+          });
+        }
+        // Include 小不点 so hover tooltip and gentle click always work!
+        if (babyPet && babyPet.getRect) {
+          const br = babyPet.getRect();
+          if (br) {
+            rects.push({
+              x: Math.round(br.left),
+              y: Math.round(br.top),
+              w: Math.round(br.width),
+              h: Math.round(br.height),
+            });
+          }
+        }
+        const dragging = isPointerDown || Boolean(
+          stageEl.querySelector('[data-dragging="1"]') ||
+          document.documentElement.hasAttribute('data-ag-mascot-dragging')
+        );
+        const sig = (dragging ? '1|' : '0|') + rects.map((r) => `${r.x},${r.y},${r.w},${r.h}`).join(';');
+        if (!force && sig === lastHitSig) return;
+        lastHitSig = sig;
+        window.webkit.messageHandlers.hitboxes.postMessage({
+          rects,
+          dragging,
+          vw: window.innerWidth,
+          vh: window.innerHeight,
+        });
+      }
+
+      let draggedPetEl = null;
+      window.addEventListener('pointerdown', (e) => {
+        if (balloons.length && tryPopBalloonAt(e.clientX, e.clientY)) {
+          e.stopPropagation();
+          return;
+        }
+        const hitPet = e.target && e.target.closest && (e.target.closest('.ag-v2-mascot-actor') || e.target.closest('.ag-v2-mini-crab-canvas'));
+        if (hitPet) {
+          draggedPetEl = hitPet;
+          if (ridersOnGirl.has(hitPet)) {
+            releaseRider(hitPet);
+          }
+          isPointerDown = true;
+          downAt = performance.now();
+          downX = e.clientX;
+          downY = e.clientY;
+          SFX.grab();
+          postHitboxes(true);
+        }
+      }, true);
+
+      const endDrag = (e) => {
+        if (!isPointerDown) return;
+        const dt = performance.now() - downAt;
+        const dist = e ? Math.hypot(e.clientX - downX, e.clientY - downY) : 0;
+        const releasedEl = draggedPetEl;
+        draggedPetEl = null;
+        isPointerDown = false;
+        // If another pet is dropped onto 小柒, actually perch it cleanly right on top of her bun!
+        if (dist >= 16 && releasedEl && state.girlEnabled && girlPet && girlPet.el && !releasedEl.classList.contains('lj-girl-actor')) {
+          const gr = girlPet.el.getBoundingClientRect();
+          const pr = releasedEl.getBoundingClientRect();
+          const pCx = pr.left + pr.width / 2;
+          const gCx = gr.left + gr.width / 2;
+          if (gr.width > 0 && Math.abs(pCx - gCx) <= 52 && pr.bottom <= gr.bottom + 12 && pr.bottom >= gr.top - 90) {
+            attachRiderToGirl(releasedEl);
+          }
+        }
+        if (dt < 260 && dist < 10) {
+          SFX.poke();
+        } else if (dist >= 36) {
+          SFX.toss();
+        } else {
+          SFX.drop();
+        }
+        postHitboxes(true);
+      };
+      window.addEventListener('pointerup', endDrag, true);
+      window.addEventListener('pointercancel', endDrag, true);
+
+      applyScale();
+
+      const stage = rig ? rig.mountDualMascotStage(stageEl, {
+        camp: state.camp,
+        mascot: state.squad,
+        miniPileEnabled: true,
+        streaming: false,
+        reducedMotion: false,
+        winter: false,
+        leftReserveWidth: 16,
+        rightReserveWidth: rightReservePx(),
+      }) : null;
+
+      girlPet = (window.__ljGirlPet && window.__ljGirlPet.mountGirlPet)
+        ? window.__ljGirlPet.mountGirlPet(stageEl, {
+            getScale: () => state.scale,
+            getRightReserve: () => rightReservePx(),
+            onHitboxDirty: () => postHitboxes(true),
+            onBurst: (cx, cy, color) => {
+              spawnFireworkBurst(cx, cy, color);
+              startFxLoop();
+            },
+            onSfx: (kind) => {
+              if (kind === 'heart') SFX.girlHeart();
+              else if (kind === 'spin') SFX.girlSpin();
+              else if (kind === 'jump') SFX.hop();
+              else if (kind === 'shy') SFX.girlShy();
+              else if (kind === 'wave') SFX.girlWave();
+              else if (kind === 'sparkle') SFX.girlSparkle();
+            },
+          })
+        : null;
+      if (girlPet) girlPet.setEnabled(state.girlEnabled);
+
+      babyPet = (window.__ljBabyPet && window.__ljBabyPet.mountBabyPet)
+        ? window.__ljBabyPet.mountBabyPet(document.body, {
+            onHitboxDirty: () => postHitboxes(true),
+            onSfx: () => SFX.babyHeartbeat(),
+          })
+        : null;
+      if (babyPet) {
+        babyPet.setDueDate(state.babyDueDate);
+        babyPet.setEnabled(state.babyEnabled);
+      }
+
+      window.addEventListener('resize', () => {
+        resizeFx();
+        applyScale();
+        if (stage && stage.setState) stage.setState({ leftReserveWidth: 16, rightReserveWidth: rightReservePx() });
+        postHitboxes(true);
+      });
+
+      setInterval(() => postHitboxes(false), 40);
+
+      function applyHabitat() {
+        stageEl.setAttribute('data-hide-habitat', '1');
+      }
+
+      const CAMP_BY_KIND = {
+        clawd: 'claude',
+        cat: 'gemini',
+        dragon: 'gpt',
+        whale: 'deepseek',
+      };
+
+      function getActiveMainActors() {
+        if (!stage || !stage.getLayoutSnapshot) return [];
+        try {
+          const snap = stage.getLayoutSnapshot();
+          return (snap && Array.isArray(snap.actors)) ? snap.actors : [];
+        } catch {
+          return [];
+        }
+      }
+
+      function shuffle(arr) {
+        const out = arr.slice();
+        for (let i = out.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          const tmp = out[i];
+          out[i] = out[j];
+          out[j] = tmp;
+        }
+        return out;
+      }
+
+      function pickRandomActor(list) {
+        if (!list.length) return null;
+        return list[Math.floor(Math.random() * list.length)];
+      }
+
+      function withCamp(actor, fn) {
+        if (!stage || !actor) return;
+        const camp = CAMP_BY_KIND[actor.id] || CAMP_BY_KIND[actor.kind];
+        if (camp && stage.setState) {
+          stage.setState({ camp });
+        }
+        fn();
+      }
+
+      function getActiveMinis() {
+        if (!stage || !stage.getLayoutSnapshot) return [];
+        try {
+          const snap = stage.getLayoutSnapshot();
+          return (snap && Array.isArray(snap.minis)) ? snap.minis : [];
+        } catch {
+          return [];
+        }
+      }
+
+      let miniAnimTimers = [];
+      function animateMinis(cls, durationMs, staggerMs = 0) {
+        const els = Array.from(stageEl.querySelectorAll('.ag-v2-mini-crab-canvas'));
+        els.forEach((el, idx) => {
+          const t1 = setTimeout(() => {
+            el.classList.remove('mini-disco', 'mini-rocket', 'mini-hop');
+            void el.offsetWidth;
+            el.classList.add(cls);
+            const t2 = setTimeout(() => {
+              el.classList.remove(cls);
+            }, durationMs);
+            miniAnimTimers.push(t2);
+          }, idx * staggerMs);
+          miniAnimTimers.push(t1);
+        });
+      }
+
+      function clearMiniAnims() {
+        miniAnimTimers.forEach((t) => clearTimeout(t));
+        miniAnimTimers = [];
+        stageEl.querySelectorAll('.ag-v2-mini-crab-canvas').forEach((el) => {
+          el.classList.remove('mini-disco', 'mini-rocket', 'mini-hop');
+        });
+      }
+
+      function triggerDisco() {
+        clearTimeout(discoTimer);
+        clearMiniAnims();
+        discoOverlay.classList.add('active');
+        SFX.disco();
+        animateMinis('mini-disco', 4900, 75);
+        girlPet && girlPet.disco && girlPet.disco();
+        const mains = shuffle(getActiveMainActors());
+        if (stage && stage.triggerDemo && mains.length) {
+          const moves = ['cheer', 'rickroll', 'fire'];
+          mains.forEach((a, idx) => {
+            setTimeout(() => {
+              withCamp(a, () => stage.triggerDemo(moves[idx % moves.length]));
+            }, idx * 140);
+          });
+          setTimeout(() => {
+            const shuffled = shuffle(getActiveMainActors());
+            shuffled.forEach((a, idx) => {
+              setTimeout(() => {
+                withCamp(a, () => stage.triggerDemo(idx % 2 === 0 ? 'rickroll' : 'cheer'));
+              }, idx * 140);
+            });
+          }, 2200);
+        } else if (stage && stage.triggerDemo) {
+          stage.triggerDemo('cheer');
+        }
+        spawnRainbowRain();
+        discoTimer = setTimeout(() => {
+          discoOverlay.classList.remove('active');
+        }, 5000);
+      }
+
+      function triggerSuperJump() {
+        SFX.superJump();
+        const mains = shuffle(getActiveMainActors());
+        if (stage && stage.triggerDemo && mains.length) {
+          mains.forEach((a, idx) => {
+            setTimeout(() => {
+              withCamp(a, () => stage.triggerDemo('toss'));
+              spawnFireworkBurst(
+                fxCanvas.width * (0.18 + (idx / Math.max(1, mains.length)) * 0.64),
+                fxCanvas.height * 0.44,
+                PALETTE[idx % PALETTE.length]
+              );
+              startFxLoop();
+            }, idx * 110);
+          });
+        } else if (stage && stage.triggerDemo) {
+          stage.triggerDemo('toss');
+          spawnFireworkBurst(fxCanvas.width * 0.5, fxCanvas.height * 0.42, '#ffd166');
+          startFxLoop();
+        }
+        // Launch all 3 mini crabs right alongside the big pets!
+        animateMinis('mini-rocket', 980, 95);
+        girlPet && girlPet.launch && girlPet.launch();
+        setTimeout(() => {
+          spawnFireworkBurst(fxCanvas.width * 0.25, fxCanvas.height * 0.36, '#fb923c');
+          spawnFireworkBurst(fxCanvas.width * 0.75, fxCanvas.height * 0.36, '#4cc9f0');
+          startFxLoop();
+        }, 280);
+      }
+
+      function triggerRandomLeapfrog() {
+        SFX.hop();
+        const pool = shuffle([...getActiveMainActors(), ...getActiveMinis()]);
+        if (stage && stage.triggerObstacle && pool.length >= 2) {
+          stage.triggerObstacle(pool[0].id, pool[1].id, 'leapfrog');
+          animateMinis('mini-hop', 1300, 90);
+        } else if (stage && stage.triggerDemo) {
+          stage.triggerDemo('leapfrog');
+          animateMinis('mini-hop', 1300, 90);
+        }
+      }
+
+      function triggerRandomStack() {
+        SFX.stack();
+        const mains = shuffle(getActiveMainActors());
+        const minis = shuffle(getActiveMinis());
+        const tower = [...mains, ...minis];
+        if (stage && stage.stackOnto && tower.length >= 2) {
+          for (let i = 1; i < tower.length; i++) {
+            const topId = tower[i].id;
+            const baseId = tower[i - 1].id;
+            setTimeout(() => {
+              try { stage.stackOnto(topId, baseId); } catch {}
+            }, (i - 1) * 160);
+          }
+          // Seat 小柒 right on top of the HIGHEST stacked entity (including mini crabs!)
+          if (state.girlEnabled && girlPet && girlPet.perchOn) {
+            setTimeout(() => {
+              const stackEls = Array.from(
+                stageEl.querySelectorAll('.ag-v2-mascot-actor:not(.lj-girl-actor), .ag-v2-mini-crab-canvas')
+              );
+              let topEl = null;
+              let minTop = Infinity;
+              for (const el of stackEls) {
+                const cs = window.getComputedStyle(el);
+                if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+                const r = el.getBoundingClientRect();
+                if (r.width > 0 && r.height > 0 && r.top < minTop) {
+                  minTop = r.top;
+                  topEl = el;
+                }
+              }
+              if (topEl) girlPet.perchOn(topEl);
+            }, tower.length * 160 + 260);
+          }
+        } else if (stage && stage.triggerDemo) {
+          stage.triggerDemo('stack');
+        }
+      }
+
+      function triggerRandomToss() {
+        SFX.toss();
+        const pool = [...getActiveMainActors(), ...getActiveMinis()];
+        if (state.girlEnabled && girlPet) pool.push({ id: '__girl__' });
+        const picked = pickRandomActor(pool);
+        if (picked && picked.id === '__girl__') {
+          girlPet.launch();
+        } else if (picked && CAMP_BY_KIND[picked.id]) {
+          withCamp(picked, () => stage.triggerDemo('toss'));
+        } else if (picked) {
+          animateMinis('mini-rocket', 980, 60);
+        } else if (stage && stage.triggerDemo) {
+          stage.triggerDemo('toss');
+        }
+      }
+
+      function triggerRandomDemo(name) {
+        SFX.celebrate();
+        const picked = pickRandomActor(getActiveMainActors());
+        if (picked) {
+          withCamp(picked, () => stage.triggerDemo(name));
+        } else if (stage && stage.triggerDemo) {
+          stage.triggerDemo(name);
+        }
+      }
+
+      // ============================================================
+      // Follow Cursor Flock Mode (uses margin-left so hitboxes stay 100% synced!)
+      // ============================================================
+      let cursorX = window.innerWidth * 0.5;
+      let followOffsets = new WeakMap();
+      let followRaf = 0;
+
+      function stepFollow() {
+        const els = [
+          ...Array.from(stageEl.querySelectorAll('.ag-v2-mascot-actor')),
+          ...Array.from(stageEl.querySelectorAll('.ag-v2-mini-crab-canvas')),
+        ];
+        const s = Math.max(0.75, Math.min(1.5, Number(state.scale) || 1.25));
+        let anyMoving = false;
+        const count = els.length;
+        els.forEach((el, idx) => {
+          const prevOffset = followOffsets.get(el) || 0;
+          if (!state.followCursor) {
+            if (Math.abs(prevOffset) > 0.4) {
+              const next = prevOffset * 0.86;
+              followOffsets.set(el, next);
+              el.style.marginLeft = next.toFixed(1) + 'px';
+              anyMoving = true;
+            } else if (prevOffset !== 0) {
+              followOffsets.set(el, 0);
+              el.style.marginLeft = '0px';
+            }
+            return;
+          }
+          if (el.getAttribute('data-dragging') === '1') return;
+          const r = el.getBoundingClientRect();
+          const currentCenter = r.left + r.width / 2;
+          const spread = (idx - (count - 1) / 2) * 44;
+          const targetCenter = Math.max(40, Math.min(window.innerWidth - 40, cursorX + spread));
+          const deltaScreen = targetCenter - currentCenter;
+          const speed = 0.055 + (idx % 3) * 0.015;
+          const next = prevOffset + (deltaScreen / s) * speed;
+          const clamped = Math.max(-window.innerWidth, Math.min(window.innerWidth, next));
+          followOffsets.set(el, clamped);
+          el.style.marginLeft = clamped.toFixed(1) + 'px';
+          if (Math.abs(deltaScreen) > 2) anyMoving = true;
+        });
+
+        if (state.followCursor || anyMoving) {
+          followRaf = requestAnimationFrame(stepFollow);
+        } else {
+          followRaf = 0;
+        }
+      }
+
+      function ensureFollowLoop() {
+        if (!followRaf) followRaf = requestAnimationFrame(stepFollow);
+      }
+
+      window.LittleJoy = {
+        setSquad(spec) {
+          state.squad = spec || 'off';
+          const isOff = state.squad === 'off';
+          stageEl.style.display = (isOff && !state.girlEnabled) ? 'none' : '';
+          if (!isOff && stage && stage.setState) {
+            const parsed = rig && rig.parseMascotSpec ? rig.parseMascotSpec(state.squad) : null;
+            stage.setState({
+              mascot: state.squad,
+              miniPileEnabled: parsed ? !!parsed.minis : /minis$|\+m$/.test(state.squad),
+            });
+          } else if (isOff && stage && stage.setState) {
+            stage.setState({ mascot: 'off', miniPileEnabled: false });
+          }
+          if (girlPet) girlPet.setEnabled(state.girlEnabled);
+          postHitboxes(true);
+        },
+        setGirlEnabled(enabled) {
+          state.girlEnabled = !!enabled;
+          if (girlPet) girlPet.setEnabled(state.girlEnabled);
+          if (state.girlEnabled) {
+            stageEl.style.display = '';
+            girlPet && girlPet.react && girlPet.react('heart');
+          } else if (state.squad === 'off') {
+            stageEl.style.display = 'none';
+          }
+          postHitboxes(true);
+        },
+        setScale(s) {
+          const v = Number(s) || 1.25;
+          state.scale = Math.min(1.5, Math.max(0.75, v));
+          applyScale();
+          postHitboxes(true);
+        },
+        setHabitat() {
+          stageEl.setAttribute('data-hide-habitat', '1');
+        },
+        setBabyEnabled(enabled) {
+          state.babyEnabled = !!enabled;
+          if (babyPet) {
+            babyPet.setEnabled(state.babyEnabled);
+            if (state.babyEnabled) babyPet.nudge();
+          }
+          if (stage && stage.setState) {
+            stage.setState({ rightReserveWidth: rightReservePx() });
+          }
+          postHitboxes(true);
+        },
+        setBabyDueDate(dateStr) {
+          state.babyDueDate = dateStr || '2027-06-27';
+          if (babyPet) babyPet.setDueDate(state.babyDueDate);
+        },
+        setWinter() {
+          if (stage && stage.setState) stage.setState({ winter: false });
+        },
+        setSound(enabled) {
+          state.soundEnabled = !!enabled;
+          if (state.soundEnabled) {
+            resetAudio();
+            SFX.poke();
+          }
+        },
+        resetAudio() {
+          if (state.soundEnabled) resetAudio();
+        },
+        setFollowCursor(enabled) {
+          state.followCursor = !!enabled;
+          if (state.followCursor) {
+            clearAllRiders();
+            SFX.hop();
+          }
+          ensureFollowLoop();
+        },
+        setCursorX(x) {
+          if (typeof x === 'number' && Number.isFinite(x)) {
+            cursorX = x;
+            if (state.followCursor) ensureFollowLoop();
+          }
+        },
+        setPaused(paused) {
+          state.paused = !!paused;
+          if (!stage) return;
+          if (state.paused) stage.park && stage.park(true);
+          else stage.resume && stage.resume();
+        },
+        action(name) {
+          if (state.paused && stage) {
+            state.paused = false;
+            stage.resume && stage.resume();
+          }
+          switch (name) {
+            case 'fireworks':
+              SFX.fireworks();
+              spawnFireworksShow();
+              animateMinis('mini-hop', 1300, 70);
+              girlPet && girlPet.hop && girlPet.hop();
+              stage && stage.triggerDemo && stage.triggerDemo('streamDone');
+              break;
+            case 'meteor':
+              SFX.meteor();
+              spawnMeteors();
+              animateMinis('mini-hop', 1300, 70);
+              girlPet && girlPet.hop && girlPet.hop();
+              stage && stage.triggerDemo && stage.triggerDemo('cheer');
+              break;
+            case 'balloons':
+              SFX.balloons();
+              spawnBalloons();
+              animateMinis('mini-hop', 1300, 70);
+              girlPet && girlPet.hop && girlPet.hop();
+              stage && stage.triggerDemo && stage.triggerDemo('cheer');
+              break;
+            case 'rainbow':
+              SFX.rainbow();
+              spawnRainbowRain();
+              animateMinis('mini-hop', 1300, 70);
+              girlPet && girlPet.hop && girlPet.hop();
+              stage && stage.triggerDemo && stage.triggerDemo('streamDone');
+              break;
+            case 'superJump':
+              triggerSuperJump();
+              break;
+            case 'disco':
+              triggerDisco();
+              break;
+            case 'bubbles':
+              SFX.bubbles();
+              spawnBubbles();
+              animateMinis('mini-hop', 1300, 70);
+              girlPet && girlPet.hop && girlPet.hop();
+              break;
+            case 'sakura':
+              SFX.sakura();
+              spawnSakura();
+              girlPet && girlPet.react && girlPet.react('shy');
+              break;
+            case 'snow':
+              SFX.snow();
+              spawnSnow();
+              animateMinis('mini-hop', 1100, 80);
+              girlPet && girlPet.react && girlPet.react('wave');
+              break;
+            case 'hearts':
+              SFX.hearts();
+              spawnHeartBurstAll();
+              animateMinis('mini-hop', 1300, 70);
+              girlPet && girlPet.react && girlPet.react('heart');
+              babyPet && babyPet.nudge && babyPet.nudge();
+              break;
+            case 'stack':
+              triggerRandomStack();
+              break;
+            case 'unstack':
+              clearAllRiders();
+              girlPet && girlPet.dismount && girlPet.dismount();
+              stage && stage.triggerDemo && stage.triggerDemo('unstack');
+              break;
+            case 'streamDone':
+              SFX.celebrate();
+              spawnFireworksShow();
+              stage && stage.triggerDemo && stage.triggerDemo('streamDone');
+              break;
+            default:
+              SFX.celebrate();
+              stage && stage.triggerDemo && stage.triggerDemo(name);
+              break;
+          }
+          postHitboxes(true);
+        },
+        getState() {
+          return { ...state };
+        },
+      };
+    })();
+  </script>
+</body>
+</html>

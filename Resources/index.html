@@ -205,6 +205,7 @@
 
   <script src="dual-mascot-rig.js"></script>
   <script src="girl-pet.js"></script>
+  <script src="parents-pet.js"></script>
   <script src="baby-pet.js"></script>
   <script>
     (function () {
@@ -216,12 +217,14 @@
       const rig = window.__agDualMascotRig;
 
       let state = {
-        squad: 'quad-minis',
+        squad: 'off',
         scale: 1.25,
         paused: false,
         soundEnabled: true,
         followCursor: false,
         girlEnabled: true,
+        dadEnabled: true,
+        momEnabled: true,
         babyEnabled: true,
         babyDueDate: '2027-06-27',
         camp: 'gemini',
@@ -233,19 +236,32 @@
       // 8-bit Cute Sound Synthesizer (Zero external audio files!)
       // ============================================================
       let audioCtx = null;
+      let lastAudioUseAt = 0;
       function resetAudio() {
         if (audioCtx) {
           try { audioCtx.close(); } catch {}
           audioCtx = null;
         }
-        return ensureAudio();
+        lastAudioUseAt = 0;
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC || !state.soundEnabled) return null;
+        try {
+          audioCtx = new AC();
+          audioCtx.resume().catch(() => {});
+          lastAudioUseAt = Date.now();
+        } catch {
+          audioCtx = null;
+        }
+        return audioCtx;
       }
       function ensureAudio() {
         if (!state.soundEnabled) return null;
+        const now = Date.now();
+        const stale = lastAudioUseAt > 0 && (now - lastAudioUseAt > 60000);
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
-        if (audioCtx && (audioCtx.state === 'closed' || audioCtx.state === 'interrupted')) {
-          try { audioCtx.close(); } catch {}
+        if (stale || (audioCtx && (audioCtx.state === 'closed' || audioCtx.state === 'interrupted'))) {
+          try { audioCtx && audioCtx.close(); } catch {}
           audioCtx = null;
         }
         if (!audioCtx) {
@@ -261,27 +277,40 @@
             } catch {}
           });
         }
+        lastAudioUseAt = now;
         return audioCtx;
+      }
+
+      function scheduleTone(ctx, freq, endFreq, dur, type, vol, delay) {
+        try {
+          const t0 = ctx.currentTime + delay;
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = type;
+          osc.frequency.setValueAtTime(freq, t0);
+          if (endFreq && endFreq !== freq) {
+            osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + dur);
+          }
+          gain.gain.setValueAtTime(0.0001, t0);
+          gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
+          gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(t0);
+          osc.stop(t0 + dur + 0.02);
+        } catch {}
       }
 
       function tone(freq, endFreq, dur, type = 'triangle', vol = 0.09, delay = 0) {
         const ctx = ensureAudio();
         if (!ctx) return;
-        const t0 = ctx.currentTime + delay;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type;
-        osc.frequency.setValueAtTime(freq, t0);
-        if (endFreq && endFreq !== freq) {
-          osc.frequency.exponentialRampToValueAtTime(Math.max(40, endFreq), t0 + dur);
+        if (ctx.state !== 'running') {
+          ctx.resume().then(() => {
+            scheduleTone(ctx, freq, endFreq, dur, type, vol, delay);
+          }).catch(() => {});
+          return;
         }
-        gain.gain.setValueAtTime(0.0001, t0);
-        gain.gain.linearRampToValueAtTime(vol, t0 + 0.012);
-        gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(t0);
-        osc.stop(t0 + dur + 0.02);
+        scheduleTone(ctx, freq, endFreq, dur, type, vol, delay);
       }
 
       function playNoisePop(dur = 0.08, vol = 0.06, delay = 0) {
@@ -309,122 +338,41 @@
         src.start(t0);
       }
 
+      function playNativeSfx(name) {
+        if (!state.soundEnabled) return false;
+        if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.sfx) {
+          window.webkit.messageHandlers.sfx.postMessage({ name });
+          return true;
+        }
+        return false;
+      }
+
       const SFX = {
-        poke() {
-          tone(520, 780, 0.08, 'triangle', 0.09, 0);
-          tone(780, 1040, 0.09, 'sine', 0.07, 0.05);
-        },
-        grab() {
-          tone(340, 560, 0.07, 'sine', 0.08, 0);
-        },
-        drop() {
-          tone(460, 210, 0.11, 'triangle', 0.07, 0);
-        },
-        toss() {
-          tone(300, 920, 0.16, 'triangle', 0.09, 0);
-          tone(920, 620, 0.12, 'sine', 0.06, 0.14);
-        },
-        fireworks() {
-          [0, 0.24, 0.48, 0.72, 1.0].forEach((d, i) => {
-            tone(220 + i * 35, 760 + i * 60, 0.13, 'sine', 0.05, d);
-            playNoisePop(0.11, 0.07, d + 0.13);
-            tone(980 + i * 90, 1320 + i * 40, 0.08, 'triangle', 0.05, d + 0.14);
-          });
-        },
-        meteor() {
-          [0, 0.32, 0.68].forEach((d, i) => {
-            tone(1480 - i * 120, 420, 0.34, 'sine', 0.065, d);
-            tone(1180 - i * 90, 760, 0.22, 'triangle', 0.04, d + 0.06);
-          });
-        },
-        balloons() {
-          [0, 0.12, 0.24, 0.38].forEach((d, i) => {
-            tone(320 + i * 80, 640 + i * 110, 0.11, 'sine', 0.065, d);
-          });
-        },
-        pop() {
-          tone(680, 180, 0.05, 'square', 0.035, 0);
-          playNoisePop(0.04, 0.04, 0);
-        },
-        rainbow() {
-          [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98].forEach((f, i) => {
-            tone(f, f * 1.02, 0.18, 'triangle', 0.065, i * 0.065);
-          });
-        },
-        superJump() {
-          tone(210, 880, 0.22, 'square', 0.045, 0);
-          tone(280, 1080, 0.22, 'triangle', 0.06, 0.08);
-          tone(360, 1280, 0.18, 'sine', 0.06, 0.16);
-        },
-        disco() {
-          const notes = [330, 330, 440, 392, 330, 294, 330, 440, 523, 494, 440, 392];
-          notes.forEach((f, i) => {
-            tone(f, f, 0.11, 'square', 0.032, i * 0.14);
-            if (i % 2 === 0) tone(f / 2, f / 2, 0.09, 'triangle', 0.055, i * 0.14);
-          });
-        },
-        celebrate() {
-          [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
-            tone(f, f, 0.15, 'triangle', 0.07, i * 0.08);
-          });
-          tone(1046.5, 1174.6, 0.26, 'sine', 0.07, 0.34);
-        },
-        hop() {
-          tone(420, 680, 0.1, 'triangle', 0.07, 0);
-          tone(540, 780, 0.1, 'sine', 0.055, 0.14);
-        },
-        stack() {
-          [320, 440, 580].forEach((f, i) => tone(f, f * 1.1, 0.08, 'triangle', 0.065, i * 0.07));
-        },
-        girlHeart() {
-          tone(659.25, 880, 0.11, 'sine', 0.075, 0);
-          tone(880, 1174.66, 0.16, 'triangle', 0.07, 0.08);
-        },
-        girlSpin() {
-          [587.3, 698.5, 880, 1174.7].forEach((f, i) => tone(f, f * 1.05, 0.09, 'sine', 0.06, i * 0.055));
-        },
-        girlShy() {
-          tone(523.25, 587.33, 0.12, 'sine', 0.06, 0);
-          tone(659.25, 622.25, 0.14, 'sine', 0.055, 0.09);
-        },
-        girlWave() {
-          [523.25, 659.25, 783.99].forEach((f, i) => tone(f, f, 0.10, 'triangle', 0.065, i * 0.08));
-        },
-        girlSparkle() {
-          [784, 1046.5, 1318.5, 1568].forEach((f, i) => tone(f, f * 1.04, 0.12, 'triangle', 0.06, i * 0.05));
-          playNoisePop(0.08, 0.05, 0.16);
-        },
-        babyHeartbeat() {
-          // Soft warm lullaby double-chime + gentle heartbeat thump
-          tone(180, 120, 0.11, 'sine', 0.07, 0);
-          tone(160, 110, 0.12, 'sine', 0.055, 0.14);
-          tone(587.33, 659.25, 0.20, 'sine', 0.045, 0.08);
-          tone(880, 880, 0.26, 'sine', 0.04, 0.22);
-        },
-        bubblePop() {
-          tone(520, 1200, 0.06, 'sine', 0.055, 0);
-          playNoisePop(0.035, 0.03, 0.02);
-        },
-        bubbles() {
-          [0, 0.10, 0.22, 0.36, 0.52].forEach((d, i) => {
-            tone(420 + i * 90, 760 + i * 110, 0.09, 'sine', 0.045, d);
-          });
-        },
-        sakura() {
-          [784, 659.25, 587.33, 659.25, 880].forEach((f, i) => {
-            tone(f, f * 0.99, 0.26, 'sine', 0.04, i * 0.14);
-          });
-        },
-        snow() {
-          [1046.5, 987.77, 1318.5, 1174.66, 1567.98].forEach((f, i) => {
-            tone(f, f, 0.28, 'sine', 0.032, i * 0.16);
-          });
-        },
-        hearts() {
-          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, i) => {
-            tone(f, f * 1.01, 0.22, 'triangle', 0.055, i * 0.075);
-          });
-        },
+        poke() { if (!playNativeSfx('poke')) { tone(520, 780, 0.08, 'triangle', 0.09, 0); tone(780, 1040, 0.09, 'sine', 0.07, 0.05); } },
+        grab() { if (!playNativeSfx('grab')) { tone(340, 560, 0.07, 'sine', 0.08, 0); } },
+        drop() { if (!playNativeSfx('drop')) { tone(460, 210, 0.11, 'triangle', 0.07, 0); } },
+        toss() { if (!playNativeSfx('toss')) { tone(300, 920, 0.16, 'triangle', 0.09, 0); } },
+        fireworks() { if (!playNativeSfx('fireworks')) { tone(260, 820, 0.13, 'sine', 0.05, 0); } },
+        meteor() { if (!playNativeSfx('meteor')) { tone(1480, 420, 0.34, 'sine', 0.065, 0); } },
+        balloons() { if (!playNativeSfx('balloons')) { tone(320, 640, 0.11, 'sine', 0.065, 0); } },
+        pop() { if (!playNativeSfx('pop')) { tone(680, 180, 0.05, 'square', 0.035, 0); } },
+        rainbow() { if (!playNativeSfx('rainbow')) { tone(523.25, 1046.5, 0.25, 'triangle', 0.065, 0); } },
+        superJump() { if (!playNativeSfx('superJump')) { tone(210, 880, 0.22, 'square', 0.045, 0); } },
+        disco() { if (!playNativeSfx('disco')) { tone(330, 523, 0.2, 'square', 0.032, 0); } },
+        celebrate() { if (!playNativeSfx('celebrate')) { tone(523.25, 1046.5, 0.2, 'triangle', 0.07, 0); } },
+        hop() { if (!playNativeSfx('hop')) { tone(420, 680, 0.1, 'triangle', 0.07, 0); } },
+        stack() { if (!playNativeSfx('stack')) { tone(320, 580, 0.12, 'triangle', 0.065, 0); } },
+        girlHeart() { if (!playNativeSfx('girlHeart')) { tone(659.25, 1174.66, 0.16, 'sine', 0.075, 0); } },
+        girlSpin() { if (!playNativeSfx('girlSpin')) { tone(587.3, 1174.7, 0.16, 'sine', 0.06, 0); } },
+        girlShy() { if (!playNativeSfx('girlShy')) { tone(523.25, 659.25, 0.14, 'sine', 0.06, 0); } },
+        girlWave() { if (!playNativeSfx('girlWave')) { tone(523.25, 783.99, 0.14, 'triangle', 0.065, 0); } },
+        girlSparkle() { if (!playNativeSfx('girlSparkle')) { tone(784, 1568, 0.16, 'triangle', 0.06, 0); } },
+        babyHeartbeat() { if (!playNativeSfx('babyHeartbeat')) { tone(180, 120, 0.12, 'sine', 0.07, 0); } },
+        bubblePop() { if (!playNativeSfx('bubblePop')) { tone(520, 1200, 0.06, 'sine', 0.055, 0); } },
+        bubbles() { if (!playNativeSfx('bubbles')) { tone(420, 760, 0.14, 'sine', 0.045, 0); } },
+        sakura() { if (!playNativeSfx('sakura')) { tone(784, 659.25, 0.2, 'sine', 0.04, 0); } },
+        snow() { if (!playNativeSfx('snow')) { tone(1046.5, 1567.98, 0.2, 'sine', 0.032, 0); } },
+        hearts() { if (!playNativeSfx('hearts')) { tone(523.25, 1318.5, 0.2, 'triangle', 0.055, 0); } },
       };
 
       // ============================================================
@@ -848,6 +796,8 @@
 
       let babyPet = null;
       let girlPet = null;
+      let dadPet = null;
+      let momPet = null;
       const ridersOnGirl = new Set();
       let riderRaf = 0;
 
@@ -972,6 +922,12 @@
 
       let draggedPetEl = null;
       window.addEventListener('pointerdown', (e) => {
+        // Ignore right-click / middle-click so characters never stick to cursor!
+        if (e.button !== 0) {
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (balloons.length && tryPopBalloonAt(e.clientX, e.clientY)) {
           e.stopPropagation();
           return;
@@ -1054,10 +1010,50 @@
         : null;
       if (girlPet) girlPet.setEnabled(state.girlEnabled);
 
+      const parentHooks = {
+        getScale: () => state.scale,
+        getRightReserve: () => rightReservePx(),
+        onHitboxDirty: () => postHitboxes(true),
+        onBurst: (cx, cy, color) => {
+          spawnFireworkBurst(cx, cy, color);
+          startFxLoop();
+        },
+        onSfx: (kind) => {
+          if (kind === 'heart') SFX.girlHeart();
+          else if (kind === 'jump') SFX.hop();
+          else if (kind === 'shy') SFX.girlShy();
+          else if (kind === 'wave') SFX.girlWave();
+          else if (kind === 'sparkle') SFX.girlSparkle();
+        },
+        onTap: () => {},
+        onLongPress: (who) => {
+          // Long-pressing Mom (~0.45s) coaxes 小不点 right back out of her belly to roll freely!
+          if (who === 'mom' && babyPet && babyPet.coaxOut && babyPet.coaxOut()) {
+            SFX.babyHeartbeat();
+          }
+        },
+        onMove: () => {
+          // Zero-latency belly sync on every single drag pixel!
+          babyPet && babyPet.syncBellyPosition && babyPet.syncBellyPosition();
+        },
+      };
+      dadPet = (window.__ljParentsPet && window.__ljParentsPet.mountDadPet)
+        ? window.__ljParentsPet.mountDadPet(stageEl, parentHooks)
+        : null;
+      if (dadPet) dadPet.setEnabled(state.dadEnabled);
+
+      momPet = (window.__ljParentsPet && window.__ljParentsPet.mountMomPet)
+        ? window.__ljParentsPet.mountMomPet(stageEl, parentHooks)
+        : null;
+      if (momPet) momPet.setEnabled(state.momEnabled);
+
       babyPet = (window.__ljBabyPet && window.__ljBabyPet.mountBabyPet)
         ? window.__ljBabyPet.mountBabyPet(document.body, {
+            getScale: () => state.scale,
             onHitboxDirty: () => postHitboxes(true),
             onSfx: () => SFX.babyHeartbeat(),
+            getMomEl: () => (state.momEnabled && momPet ? momPet.el : null),
+            onMomReact: (kind) => { momPet && momPet.react && momPet.react(kind || 'heart'); },
           })
         : null;
       if (babyPet) {
@@ -1162,6 +1158,8 @@
         SFX.disco();
         animateMinis('mini-disco', 4900, 75);
         girlPet && girlPet.disco && girlPet.disco();
+        dadPet && dadPet.disco && dadPet.disco();
+        momPet && momPet.disco && momPet.disco();
         const mains = shuffle(getActiveMainActors());
         if (stage && stage.triggerDemo && mains.length) {
           const moves = ['cheer', 'rickroll', 'fire'];
@@ -1187,34 +1185,137 @@
         }, 5000);
       }
 
+      // Unified sky-high launch physics for ALL pets (big + mini crabs):
+      // uses style.bottom so it never fights dual-mascot-rig's transform, and bounces gently off screen top!
+      let skyFlyers = [];
+      let skyRaf = 0;
+
+      function stepSkyFlyers() {
+        const s = Math.max(0.75, Math.min(1.5, Number(state.scale) || 1.25));
+        const hostH = (scalerEl.clientHeight || (window.innerHeight / s));
+        let anyActive = false;
+
+        for (let i = skyFlyers.length - 1; i >= 0; i--) {
+          const f = skyFlyers[i];
+          if (!f.el.isConnected || f.el.getAttribute('data-dragging') === '1') {
+            f.el.style.bottom = '';
+            f.el.style.zIndex = '';
+            skyFlyers.splice(i, 1);
+            continue;
+          }
+          if (f.delay > 0) {
+            f.delay -= 16;
+            anyActive = true;
+            continue;
+          }
+          const isMini = f.el.classList.contains('ag-v2-mini-crab-canvas');
+          const spriteTopPad = isMini ? 26 : 46;
+          const maxBot = Math.max(80, hostH - spriteTopPad);
+
+          f.vy += 0.68; // gravity pulling downward in bottom-up space means negative!
+          f.y -= f.vy;  // f.vy starts negative (going up) so f.y increases toward maxBot
+
+          if (f.y >= maxBot) {
+            f.y = maxBot;
+            f.vy = Math.abs(f.vy) * 0.35; // gentle ceiling boop!
+            spawnFireworkBurst(
+              f.el.getBoundingClientRect().left + f.el.getBoundingClientRect().width / 2,
+              Math.max(24, f.el.getBoundingClientRect().top + 18),
+              f.color
+            );
+            startFxLoop();
+          }
+
+          if (f.y <= 0 && f.vy > 0) {
+            f.y = 0;
+            if (Math.abs(f.vy) > 4.2) {
+              f.vy = -f.vy * 0.36; // cute landing bounce!
+            } else {
+              f.el.style.bottom = '';
+              f.el.style.zIndex = '';
+              if (f.el.classList.contains('lj-mom-actor') && babyPet && babyPet.isInBelly && babyPet.isInBelly()) {
+                babyPet.syncBellyPosition && babyPet.syncBellyPosition();
+              }
+              skyFlyers.splice(i, 1);
+              continue;
+            }
+          }
+
+          f.el.style.bottom = f.y.toFixed(1) + 'px';
+          f.el.style.zIndex = '58';
+          if (f.el.classList.contains('lj-mom-actor') && babyPet && babyPet.isInBelly && babyPet.isInBelly()) {
+            babyPet.syncBellyPosition && babyPet.syncBellyPosition();
+          }
+          anyActive = true;
+        }
+
+        if (anyActive && skyFlyers.length) {
+          skyRaf = requestAnimationFrame(stepSkyFlyers);
+        } else {
+          skyRaf = 0;
+        }
+      }
+
       function triggerSuperJump() {
         SFX.superJump();
-        const mains = shuffle(getActiveMainActors());
-        if (stage && stage.triggerDemo && mains.length) {
-          mains.forEach((a, idx) => {
-            setTimeout(() => {
-              withCamp(a, () => stage.triggerDemo('toss'));
-              spawnFireworkBurst(
-                fxCanvas.width * (0.18 + (idx / Math.max(1, mains.length)) * 0.64),
-                fxCanvas.height * 0.44,
-                PALETTE[idx % PALETTE.length]
-              );
-              startFxLoop();
-            }, idx * 110);
-          });
-        } else if (stage && stage.triggerDemo) {
-          stage.triggerDemo('toss');
-          spawnFireworkBurst(fxCanvas.width * 0.5, fxCanvas.height * 0.42, '#ffd166');
-          startFxLoop();
+        clearAllRiders();
+        babyPet && babyPet.dismount && babyPet.dismount();
+        // Cancel any previous flight cleanly
+        for (const f of skyFlyers) {
+          f.el.style.bottom = '';
+          f.el.style.zIndex = '';
         }
-        // Launch all 3 mini crabs right alongside the big pets!
-        animateMinis('mini-rocket', 980, 95);
-        girlPet && girlPet.launch && girlPet.launch();
-        setTimeout(() => {
-          spawnFireworkBurst(fxCanvas.width * 0.25, fxCanvas.height * 0.36, '#fb923c');
-          spawnFireworkBurst(fxCanvas.width * 0.75, fxCanvas.height * 0.36, '#4cc9f0');
-          startFxLoop();
-        }, 280);
+        skyFlyers = [];
+
+        const s = Math.max(0.75, Math.min(1.5, Number(state.scale) || 1.25));
+        const hostH = (scalerEl.clientHeight || (window.innerHeight / s));
+        const els = shuffle([
+          ...Array.from(stageEl.querySelectorAll('.ag-v2-mascot-actor')),
+          ...Array.from(stageEl.querySelectorAll('.ag-v2-mini-crab-canvas')),
+        ]).filter((el) => {
+          const cs = window.getComputedStyle(el);
+          return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) !== 0;
+        });
+
+        // Clear any perched state on 小柒, 爸爸, 妈妈 so everyone rockets up freely!
+        girlPet && girlPet.dismount && girlPet.dismount();
+        dadPet && dadPet.dismount && dadPet.dismount();
+        momPet && momPet.dismount && momPet.dismount();
+
+        els.forEach((el, idx) => {
+          const isMini = el.classList.contains('ag-v2-mini-crab-canvas');
+          const isGirl = el.classList.contains('lj-girl-actor');
+          const isDad = el.classList.contains('lj-dad-actor');
+          const isMom = el.classList.contains('lj-mom-actor');
+          const isHuman = isGirl || isDad || isMom;
+          const maxBot = Math.max(80, hostH - (isMini ? 26 : (isHuman ? 56 : 46)));
+          // Exact upward velocity to reach the very top of the screen at identical 60fps speed!
+          const vUp = Math.sqrt(2 * 0.68 * maxBot) * (0.96 + Math.random() * 0.08);
+          skyFlyers.push({
+            el,
+            y: 0,
+            vy: -vUp,
+            delay: idx * 45,
+            color: isMom ? '#f4a2c0' : (isDad ? '#60a5fa' : (isGirl ? '#ff8fab' : PALETTE[idx % PALETTE.length])),
+          });
+        });
+
+        if (skyFlyers.length && !skyRaf) {
+          skyRaf = requestAnimationFrame(stepSkyFlyers);
+        }
+
+        // Launch 小不点 to the top too when it is NOT nestled on Mom's belly!
+        if (state.babyEnabled && babyPet && !(babyPet.isInBelly && babyPet.isInBelly()) && babyPet.launch) {
+          babyPet.launch();
+        }
+
+        // Cheer pose on 小柒, 爸爸, 妈妈 (wave = happy + no competing vy) & main pets
+        girlPet && girlPet.react && girlPet.react('wave');
+        dadPet && dadPet.react && dadPet.react('wave');
+        momPet && momPet.react && momPet.react('wave');
+        if (stage && stage.triggerDemo) {
+          try { stage.triggerDemo('cheer'); } catch {}
+        }
       }
 
       function triggerRandomLeapfrog() {
@@ -1231,40 +1332,79 @@
 
       function triggerRandomStack() {
         SFX.stack();
+        // Clear any perched state first so everyone stacks cleanly!
+        clearAllRiders();
+        babyPet && babyPet.dismount && babyPet.dismount();
+        girlPet && girlPet.dismount && girlPet.dismount();
+        dadPet && dadPet.dismount && dadPet.dismount();
+        momPet && momPet.dismount && momPet.dismount();
+
         const mains = shuffle(getActiveMainActors());
         const minis = shuffle(getActiveMinis());
         const tower = [...mains, ...minis];
+
         if (stage && stage.stackOnto && tower.length >= 2) {
           for (let i = 1; i < tower.length; i++) {
             const topId = tower[i].id;
             const baseId = tower[i - 1].id;
             setTimeout(() => {
               try { stage.stackOnto(topId, baseId); } catch {}
-            }, (i - 1) * 160);
+            }, (i - 1) * 150);
           }
-          // Seat 小柒 right on top of the HIGHEST stacked entity (including mini crabs!)
-          if (state.girlEnabled && girlPet && girlPet.perchOn) {
-            setTimeout(() => {
-              const stackEls = Array.from(
-                stageEl.querySelectorAll('.ag-v2-mascot-actor:not(.lj-girl-actor), .ag-v2-mini-crab-canvas')
-              );
-              let topEl = null;
-              let minTop = Infinity;
-              for (const el of stackEls) {
-                const cs = window.getComputedStyle(el);
-                if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
-                const r = el.getBoundingClientRect();
-                if (r.width > 0 && r.height > 0 && r.top < minTop) {
-                  minTop = r.top;
-                  topEl = el;
-                }
-              }
-              if (topEl) girlPet.perchOn(topEl);
-            }, tower.length * 160 + 260);
-          }
-        } else if (stage && stage.triggerDemo) {
-          stage.triggerDemo('stack');
         }
+
+        // Stack family members cleanly on top of the tower (OR build a family tower in 一家四口 mode!)
+        const delayMs = tower.length >= 2 ? (tower.length * 150 + 240) : 80;
+        setTimeout(() => {
+          const stackEls = Array.from(
+            stageEl.querySelectorAll('.ag-v2-mascot-actor:not(.lj-girl-actor), .ag-v2-mini-crab-canvas')
+          ).filter((el) => {
+            const cs = window.getComputedStyle(el);
+            return cs.display !== 'none' && cs.visibility !== 'hidden' && Number(cs.opacity) !== 0 && el.getBoundingClientRect().width > 0;
+          });
+          let topEl = null;
+          let minTop = Infinity;
+          for (const el of stackEls) {
+            const r = el.getBoundingClientRect();
+            if (r.top < minTop) { minTop = r.top; topEl = el; }
+          }
+
+          if (state.dadEnabled && dadPet && dadPet.perchOn && topEl) {
+            dadPet.perchOn(topEl);
+            topEl = dadPet.el;
+          } else if (state.dadEnabled && dadPet) {
+            topEl = dadPet.el; // base of family tower!
+          }
+          const momBase = topEl;
+          if (state.momEnabled && momPet && momPet.perchOn && momBase && momBase !== momPet.el) {
+            setTimeout(() => {
+              momPet.perchOn(momBase);
+            }, 140);
+            topEl = momPet.el;
+          } else if (state.momEnabled && momPet && !topEl) {
+            topEl = momPet.el;
+          }
+          const girlBase = topEl;
+          if (state.girlEnabled && girlPet && girlPet.perchOn && girlBase && girlBase !== girlPet.el) {
+            setTimeout(() => {
+              girlPet.perchOn(girlBase);
+            }, 280);
+            topEl = girlPet.el;
+          } else if (state.girlEnabled && girlPet && !topEl) {
+            topEl = girlPet.el;
+          }
+          // 小不点 ALWAYS crowns the VERY TOP of the family stack!
+          const babyBase = topEl;
+          if (state.babyEnabled && babyPet && babyPet.perchOn && babyBase) {
+            setTimeout(() => {
+              babyPet.perchOn(babyBase);
+            }, 420);
+          } else if (state.babyEnabled && babyPet && babyPet.nudge) {
+            setTimeout(() => {
+              babyPet.nudge();
+            }, 420);
+          }
+        }, delayMs);
       }
 
       function triggerRandomToss() {
@@ -1351,7 +1491,8 @@
         setSquad(spec) {
           state.squad = spec || 'off';
           const isOff = state.squad === 'off';
-          stageEl.style.display = (isOff && !state.girlEnabled) ? 'none' : '';
+          const anyFamily = state.girlEnabled || state.dadEnabled || state.momEnabled;
+          stageEl.style.display = (isOff && !anyFamily) ? 'none' : '';
           if (!isOff && stage && stage.setState) {
             const parsed = rig && rig.parseMascotSpec ? rig.parseMascotSpec(state.squad) : null;
             stage.setState({
@@ -1362,6 +1503,8 @@
             stage.setState({ mascot: 'off', miniPileEnabled: false });
           }
           if (girlPet) girlPet.setEnabled(state.girlEnabled);
+          if (dadPet) dadPet.setEnabled(state.dadEnabled);
+          if (momPet) momPet.setEnabled(state.momEnabled);
           postHitboxes(true);
         },
         setGirlEnabled(enabled) {
@@ -1370,7 +1513,29 @@
           if (state.girlEnabled) {
             stageEl.style.display = '';
             girlPet && girlPet.react && girlPet.react('heart');
-          } else if (state.squad === 'off') {
+          } else if (state.squad === 'off' && !state.dadEnabled && !state.momEnabled) {
+            stageEl.style.display = 'none';
+          }
+          postHitboxes(true);
+        },
+        setDadEnabled(enabled) {
+          state.dadEnabled = !!enabled;
+          if (dadPet) dadPet.setEnabled(state.dadEnabled);
+          if (state.dadEnabled) {
+            stageEl.style.display = '';
+            dadPet && dadPet.react && dadPet.react('glasses');
+          } else if (state.squad === 'off' && !state.girlEnabled && !state.momEnabled) {
+            stageEl.style.display = 'none';
+          }
+          postHitboxes(true);
+        },
+        setMomEnabled(enabled) {
+          state.momEnabled = !!enabled;
+          if (momPet) momPet.setEnabled(state.momEnabled);
+          if (state.momEnabled) {
+            stageEl.style.display = '';
+            momPet && momPet.react && momPet.react('heart');
+          } else if (state.squad === 'off' && !state.girlEnabled && !state.dadEnabled) {
             stageEl.style.display = 'none';
           }
           postHitboxes(true);
@@ -1379,6 +1544,7 @@
           const v = Number(s) || 1.25;
           state.scale = Math.min(1.5, Math.max(0.75, v));
           applyScale();
+          if (babyPet && babyPet.setScale) babyPet.setScale(state.scale);
           postHitboxes(true);
         },
         setHabitat() {
@@ -1443,6 +1609,8 @@
               spawnFireworksShow();
               animateMinis('mini-hop', 1300, 70);
               girlPet && girlPet.hop && girlPet.hop();
+              dadPet && dadPet.hop && dadPet.hop();
+              momPet && momPet.hop && momPet.hop();
               stage && stage.triggerDemo && stage.triggerDemo('streamDone');
               break;
             case 'meteor':
@@ -1450,6 +1618,8 @@
               spawnMeteors();
               animateMinis('mini-hop', 1300, 70);
               girlPet && girlPet.hop && girlPet.hop();
+              dadPet && dadPet.hop && dadPet.hop();
+              momPet && momPet.hop && momPet.hop();
               stage && stage.triggerDemo && stage.triggerDemo('cheer');
               break;
             case 'balloons':
@@ -1457,6 +1627,8 @@
               spawnBalloons();
               animateMinis('mini-hop', 1300, 70);
               girlPet && girlPet.hop && girlPet.hop();
+              dadPet && dadPet.hop && dadPet.hop();
+              momPet && momPet.hop && momPet.hop();
               stage && stage.triggerDemo && stage.triggerDemo('cheer');
               break;
             case 'rainbow':
@@ -1464,6 +1636,8 @@
               spawnRainbowRain();
               animateMinis('mini-hop', 1300, 70);
               girlPet && girlPet.hop && girlPet.hop();
+              dadPet && dadPet.hop && dadPet.hop();
+              momPet && momPet.hop && momPet.hop();
               stage && stage.triggerDemo && stage.triggerDemo('streamDone');
               break;
             case 'superJump':
@@ -1477,23 +1651,30 @@
               spawnBubbles();
               animateMinis('mini-hop', 1300, 70);
               girlPet && girlPet.hop && girlPet.hop();
+              dadPet && dadPet.hop && dadPet.hop();
+              momPet && momPet.hop && momPet.hop();
               break;
             case 'sakura':
               SFX.sakura();
               spawnSakura();
               girlPet && girlPet.react && girlPet.react('shy');
+              momPet && momPet.react && momPet.react('spin');
               break;
             case 'snow':
               SFX.snow();
               spawnSnow();
               animateMinis('mini-hop', 1100, 80);
               girlPet && girlPet.react && girlPet.react('wave');
+              dadPet && dadPet.react && dadPet.react('glasses');
+              momPet && momPet.react && momPet.react('wave');
               break;
             case 'hearts':
               SFX.hearts();
               spawnHeartBurstAll();
               animateMinis('mini-hop', 1300, 70);
               girlPet && girlPet.react && girlPet.react('heart');
+              dadPet && dadPet.react && dadPet.react('heart');
+              momPet && momPet.react && momPet.react('heart');
               babyPet && babyPet.nudge && babyPet.nudge();
               break;
             case 'stack':
@@ -1501,8 +1682,12 @@
               break;
             case 'unstack':
               clearAllRiders();
+              babyPet && babyPet.dismount && babyPet.dismount();
               girlPet && girlPet.dismount && girlPet.dismount();
+              dadPet && dadPet.dismount && dadPet.dismount();
+              momPet && momPet.dismount && momPet.dismount();
               stage && stage.triggerDemo && stage.triggerDemo('unstack');
+              SFX.hop();
               break;
             case 'streamDone':
               SFX.celebrate();

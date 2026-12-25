@@ -231,6 +231,16 @@
     border-color: rgba(255, 122, 162, 0.90);
     background: rgba(255, 122, 162, 0.18);
   }
+  .role-pill.active[data-role="dad"] {
+    color: #93c5fd;
+    border-color: rgba(74, 144, 217, 0.90);
+    background: rgba(74, 144, 217, 0.18);
+  }
+  .role-pill.active[data-role="mom"] {
+    color: #e9c3f0;
+    border-color: rgba(201, 139, 209, 0.90);
+    background: rgba(201, 139, 209, 0.18);
+  }
   .role-pill.active[data-role="baby"] {
     color: #ffd8c4;
     border-color: rgba(255, 184, 156, 0.90);
@@ -309,11 +319,21 @@
     white-space: nowrap;
   }
 
-  /* Easter egg grid */
+  /* Easter egg sub-groups */
+  .action-group-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    color: var(--muted);
+    margin-top: 2px;
+    letter-spacing: 0.2px;
+  }
   .action-grid {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
     gap: 6px;
+  }
+  .action-grid.mood {
+    grid-template-columns: repeat(4, 1fr);
   }
   .chip {
     appearance: none;
@@ -477,6 +497,8 @@
         <button class="role-pill" data-role="d">星尘龙</button>
         <button class="role-pill" data-role="w">深海鲸</button>
         <button class="role-pill" data-role="minis">迷你蟹 ×3</button>
+        <button class="role-pill" data-role="dad">爸爸</button>
+        <button class="role-pill" data-role="mom">妈妈</button>
         <button class="role-pill" data-role="girl">小柒</button>
         <button class="role-pill" data-role="baby">小不点</button>
       </div>
@@ -487,59 +509,31 @@
         <span class="pip-badge">
           <span class="pip" style="background:#d97757"></span>
           <span class="pip" style="background:#947fd6"></span>
-          <span class="pip" style="background:#d7dfef"></span>
-          <span class="pip" style="background:#4e6fff"></span>
+          <span class="pip" style="background:#4a90d9;border-radius:50%"></span>
+          <span class="pip" style="background:#c98bd1;border-radius:50%"></span>
           <span class="pip" style="background:#ff7aa2;border-radius:50%"></span>
           <span class="pip" style="background:#ffd0b8;border-radius:50%"></span>
         </span>
-        <span class="preset-title">全家福</span>
-        <span class="preset-sub">全员 9 只</span>
+        <span class="preset-title">全员出动</span>
+        <span class="preset-sub">全员 11 只</span>
       </button>
 
-      <button class="preset-card" data-preset="crab">
+      <button class="preset-card" data-preset="family">
         <span class="pip-badge">
-          <span class="pip" style="background:#d97757"></span>
-          <span class="pip" style="background:#947fd6"></span>
-        </span>
-        <span class="preset-title">经典双宠</span>
-        <span class="preset-sub">火蟹+猫</span>
-      </button>
-
-      <button class="preset-card" data-preset="minis">
-        <span class="pip-badge">
-          <span class="pip" style="background:#d97757"></span>
-          <span class="pip" style="background:#947fd6"></span>
-          <span class="pip-mini"></span><span class="pip-mini"></span><span class="pip-mini"></span>
-        </span>
-        <span class="preset-title">双宠 + 迷你</span>
-        <span class="preset-sub">双宠+迷你蟹</span>
-      </button>
-
-      <button class="preset-card" data-preset="quad">
-        <span class="pip-badge">
-          <span class="pip" style="background:#d97757"></span>
-          <span class="pip" style="background:#947fd6"></span>
-          <span class="pip" style="background:#d7dfef"></span>
-          <span class="pip" style="background:#4e6fff"></span>
-        </span>
-        <span class="preset-title">四大主宠</span>
-        <span class="preset-sub">蟹猫龙鲸</span>
-      </button>
-
-      <button class="preset-card" data-preset="sisters">
-        <span class="pip-badge">
+          <span class="pip" style="background:#4a90d9;border-radius:50%"></span>
+          <span class="pip" style="background:#c98bd1;border-radius:50%"></span>
           <span class="pip" style="background:#ff7aa2;border-radius:50%"></span>
           <span class="pip" style="background:#ffd0b8;border-radius:50%"></span>
         </span>
-        <span class="preset-title">姐妹花</span>
-        <span class="preset-sub">小柒+小不点</span>
+        <span class="preset-title">一家四口</span>
+        <span class="preset-sub">爸妈+小柒+宝</span>
       </button>
 
       <button class="preset-card" data-preset="off">
         <span class="pip-badge">
           <span class="pip-off"></span>
         </span>
-        <span class="preset-title">全部休息</span>
+        <span class="preset-title">全员休息</span>
         <span class="preset-sub">隐藏留栏</span>
       </button>
     </div>
@@ -549,23 +543,27 @@
   <div class="card">
     <div class="card-head">
       <div class="card-title-row">
-        <span>互动小彩蛋</span>
-        <span class="micro-badge">气球/泡泡可戳</span>
+        <span>互动与氛围</span>
+        <span class="micro-badge">右键角色也能选</span>
       </div>
     </div>
+    <div class="action-group-label">互动</div>
     <div class="action-grid">
-      <button class="chip spark" data-action="fireworks">烟花派对</button>
-      <button class="chip spark" data-action="meteor">流星许愿</button>
-      <button class="chip spark" data-action="balloons">气球飘起</button>
-      <button class="chip spark" data-action="rainbow">彩虹星雨</button>
-      <button class="chip spark" data-action="disco">蹦迪模式</button>
-      <button class="chip spark" data-action="superJump">全部起飞</button>
-      <button class="chip spark" data-action="bubbles">泡泡浴</button>
-      <button class="chip spark" data-action="sakura">樱花飘落</button>
-      <button class="chip spark" data-action="snow">漫天飞雪</button>
-      <button class="chip spark" data-action="hearts">爱心爆发</button>
+      <button class="chip" data-action="superJump">全部起飞</button>
+      <button class="chip" data-action="disco">蹦迪模式</button>
+      <button class="chip" data-action="hearts">爱心爆发</button>
       <button class="chip" data-action="stack">叠罗汉</button>
       <button class="chip" data-action="unstack">散开</button>
+    </div>
+    <div class="action-group-label">氛围</div>
+    <div class="action-grid mood">
+      <button class="chip" data-action="fireworks">烟花派对</button>
+      <button class="chip" data-action="meteor">流星许愿</button>
+      <button class="chip" data-action="balloons">气球飘起</button>
+      <button class="chip" data-action="rainbow">彩虹星雨</button>
+      <button class="chip" data-action="bubbles">泡泡浴</button>
+      <button class="chip" data-action="sakura">樱花飘落</button>
+      <button class="chip" data-action="snow">漫天飞雪</button>
     </div>
   </div>
 
@@ -620,7 +618,7 @@
   (function () {
     const SPECIES = ['c', 'k', 'd', 'w'];
     let state = {
-      squad: 'quad-minis',
+      squad: 'off',
       scale: 1.25,
       winterMode: 'auto',
       dockMode: 'aboveDock',
@@ -629,6 +627,8 @@
       followCursor: false,
       launchAtLogin: false,
       girlEnabled: true,
+      dadEnabled: true,
+      momEnabled: true,
       babyEnabled: true,
       babyDueDate: '2027-06-27',
     };
@@ -701,23 +701,28 @@
 
     function render() {
       const r = parseSquad(state.squad);
-      const totalCount = (r.c ? 1 : 0) + (r.k ? 1 : 0) + (r.d ? 1 : 0) + (r.w ? 1 : 0) + (r.minis ? 3 : 0) + (state.girlEnabled ? 1 : 0) + (state.babyEnabled ? 1 : 0);
+      const totalCount = (r.c ? 1 : 0) + (r.k ? 1 : 0) + (r.d ? 1 : 0) + (r.w ? 1 : 0) + (r.minis ? 3 : 0)
+        + (state.dadEnabled ? 1 : 0) + (state.momEnabled ? 1 : 0) + (state.girlEnabled ? 1 : 0) + (state.babyEnabled ? 1 : 0);
 
       const dot = document.getElementById('status-dot');
       dot.className = 'status-dot' + (totalCount === 0 ? ' off' : '');
-      const titleName = (state.squad === 'quad-minis' && state.girlEnabled && state.babyEnabled)
-        ? '全家福'
-        : (state.squad === 'off' && state.girlEnabled && state.babyEnabled)
-          ? '姐妹花'
-          : (state.squad === 'off' && !state.girlEnabled && !state.babyEnabled)
-            ? '全部休息'
-            : squadLabel(state.squad, r) + (state.girlEnabled ? '+小柒' : '') + (state.babyEnabled ? '+小不点' : '');
+      const allFamily = state.dadEnabled && state.momEnabled && state.girlEnabled && state.babyEnabled;
+      const noFamily = !state.dadEnabled && !state.momEnabled && !state.girlEnabled && !state.babyEnabled;
+      const titleName = (state.squad === 'quad-minis' && allFamily)
+        ? '全员出动'
+        : (state.squad === 'off' && allFamily)
+          ? '一家四口'
+          : (state.squad === 'off' && noFamily)
+            ? '全员休息'
+            : squadLabel(state.squad, r) + (state.dadEnabled ? '+爸' : '') + (state.momEnabled ? '+妈' : '') + (state.girlEnabled ? '+小柒' : '') + (state.babyEnabled ? '+宝' : '');
       document.getElementById('stage-label').textContent = '桌宠舞台 · ' + titleName;
       document.getElementById('count-label').textContent = totalCount === 0 ? '已隐藏' : `${totalCount} 只登场`;
 
       document.querySelectorAll('.role-pill').forEach((btn) => {
         const key = btn.getAttribute('data-role');
         if (key === 'girl') btn.classList.toggle('active', !!state.girlEnabled);
+        else if (key === 'dad') btn.classList.toggle('active', !!state.dadEnabled);
+        else if (key === 'mom') btn.classList.toggle('active', !!state.momEnabled);
         else if (key === 'baby') btn.classList.toggle('active', !!state.babyEnabled);
         else btn.classList.toggle('active', key === 'minis' ? r.minis : r[key] > 0);
       });
@@ -726,13 +731,13 @@
         const p = card.getAttribute('data-preset');
         let isActive = false;
         if (p === 'all') {
-          isActive = (state.squad === 'quad-minis' && !!state.girlEnabled && !!state.babyEnabled);
-        } else if (p === 'sisters') {
-          isActive = (state.squad === 'off' && !!state.girlEnabled && !!state.babyEnabled);
+          isActive = (state.squad === 'quad-minis' && allFamily);
+        } else if (p === 'family') {
+          isActive = (state.squad === 'off' && allFamily);
         } else if (p === 'off') {
-          isActive = (state.squad === 'off' && !state.girlEnabled && !state.babyEnabled);
+          isActive = (state.squad === 'off' && noFamily);
         } else {
-          isActive = (p === state.squad && !state.girlEnabled && !state.babyEnabled);
+          isActive = (p === state.squad && noFamily);
         }
         card.classList.toggle('active', isActive);
       });
@@ -758,13 +763,25 @@
         const key = btn.getAttribute('data-role');
         if (key === 'girl') {
           state.girlEnabled = !state.girlEnabled;
-          render();
+    render();
           send('setGirlEnabled', { value: state.girlEnabled });
+          return;
+        }
+        if (key === 'dad') {
+          state.dadEnabled = !state.dadEnabled;
+    render();
+          send('setDadEnabled', { value: state.dadEnabled });
+          return;
+        }
+        if (key === 'mom') {
+          state.momEnabled = !state.momEnabled;
+    render();
+          send('setMomEnabled', { value: state.momEnabled });
           return;
         }
         if (key === 'baby') {
           state.babyEnabled = !state.babyEnabled;
-          render();
+    render();
           send('setBabyEnabled', { value: state.babyEnabled });
           return;
         }
@@ -772,7 +789,7 @@
         if (key === 'minis') r.minis = !r.minis;
         else r[key] = r[key] ? 0 : 1;
         state.squad = encodeSquad(r);
-        render();
+    render();
         send('setSquad', { value: state.squad });
       });
     });
@@ -782,34 +799,48 @@
         const preset = card.getAttribute('data-preset');
         if (preset === 'all') {
           state.squad = 'quad-minis';
+          state.dadEnabled = true;
+          state.momEnabled = true;
           state.girlEnabled = true;
           state.babyEnabled = true;
-        } else if (preset === 'sisters') {
+        } else if (preset === 'family') {
           state.squad = 'off';
+          state.dadEnabled = true;
+          state.momEnabled = true;
           state.girlEnabled = true;
           state.babyEnabled = true;
         } else if (preset === 'off') {
           state.squad = 'off';
+          state.dadEnabled = false;
+          state.momEnabled = false;
           state.girlEnabled = false;
           state.babyEnabled = false;
         } else {
           state.squad = preset;
+          state.dadEnabled = false;
+          state.momEnabled = false;
           state.girlEnabled = false;
           state.babyEnabled = false;
         }
-        render();
+    render();
         send('setSquad', { value: state.squad });
+        send('setDadEnabled', { value: state.dadEnabled });
+        send('setMomEnabled', { value: state.momEnabled });
         send('setGirlEnabled', { value: state.girlEnabled });
         send('setBabyEnabled', { value: state.babyEnabled });
       });
     });
 
     document.getElementById('btn-reset').addEventListener('click', () => {
-      state.squad = 'quad-minis';
+      state.squad = 'off';
+      state.dadEnabled = true;
+      state.momEnabled = true;
       state.girlEnabled = true;
       state.babyEnabled = true;
-      render();
-      send('setSquad', { value: 'quad-minis' });
+    render();
+      send('setSquad', { value: 'off' });
+      send('setDadEnabled', { value: true });
+      send('setMomEnabled', { value: true });
       send('setGirlEnabled', { value: true });
       send('setBabyEnabled', { value: true });
     });
@@ -823,7 +854,7 @@
     document.querySelectorAll('#seg-scale button').forEach((b) => {
       b.addEventListener('click', () => {
         state.scale = Number(b.getAttribute('data-val'));
-        render();
+    render();
         send('setScale', { value: state.scale });
       });
     });
@@ -831,7 +862,7 @@
     document.querySelectorAll('#seg-dock button').forEach((b) => {
       b.addEventListener('click', () => {
         state.dockMode = b.getAttribute('data-val');
-        render();
+    render();
         send('setDockMode', { value: state.dockMode });
       });
     });
@@ -843,25 +874,25 @@
 
     document.getElementById('sw-follow').addEventListener('click', () => {
       state.followCursor = !state.followCursor;
-      render();
+    render();
       send('setFollowCursor', { value: state.followCursor });
     });
 
     document.getElementById('sw-login').addEventListener('click', () => {
       state.launchAtLogin = !state.launchAtLogin;
-      render();
+    render();
       send('setLaunchAtLogin', { value: state.launchAtLogin });
     });
 
     document.getElementById('sw-sound').addEventListener('click', () => {
       state.soundEnabled = !state.soundEnabled;
-      render();
+    render();
       send('setSound', { value: state.soundEnabled });
     });
 
     document.getElementById('sw-top').addEventListener('click', () => {
       state.alwaysOnTop = !state.alwaysOnTop;
-      render();
+    render();
       send('setAlwaysOnTop', { value: state.alwaysOnTop });
     });
 
@@ -871,9 +902,14 @@
       setState(next) {
         if (!next || typeof next !== 'object') return;
         state = { ...state, ...next };
-        render();
+    render();
       },
     };
+
+    window.addEventListener('contextmenu', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    }, true);
 
     render();
     send('ready');

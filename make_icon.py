@@ -1,31 +1,54 @@
 #!/usr/bin/env python3
-"""Generate a crisp pixel-art Clawd macOS .icns icon with zero external deps."""
+"""Generate a crisp pixel-art 小柒 macOS .icns icon with zero external deps."""
 import os
 import struct
 import subprocess
 import tempfile
 import zlib
 
-# Exact sprite matrix from obsidian-prism dual-mascot-rig.js (OFFICIAL_OPEN_REF)
-CLAWD = [
-    "..############..",
-    "..############..",
-    "..##o######o##..",
-    "..##o######o##..",
-    "..############..",
-    "################",
-    "################",
-    "..############..",
-    "...#.#....#.#...",
-    "...#.#....#.#...",
+# Exact symmetrical 16x16 sprite of 小柒 from Resources/girl-pet.js (HEAD_HAPPY + BODY_WAVE)
+GIRL_SPRITE = [
+    "......hhhh......",
+    ".....hHHHHh.....",
+    "....bbhBBhbb....",
+    "...hHhhhhhhHh...",
+    "..hHhhhhhhhhHh..",
+    "..hhHsshhssHhh..",
+    "..hhsesssseshh..",
+    "..hhcsssssschh..",
+    "..hhcssmmsschh..",
+    "...hSSSSSSSSh...",
+    "..s..ddwwdd..s..",
+    "..ssddddddddss..",
+    "....ddpddpdd....",
+    "....DDDDDDDD....",
+    ".....DD..DD.....",
+    ".....ff..ff.....",
 ]
 
-BG_TOP = (255, 244, 232, 255)      # Warm cream peach
-BG_BOTTOM = (255, 224, 200, 255)   # Soft apricot
-BODY = (217, 119, 87, 255)         # #d97757 Clawd orange
-SHADOW = (191, 104, 76, 255)       # #bf684c shade
-EYE = (20, 20, 19, 255)            # #141413
-GROUND_SHADOW = (150, 95, 70, 52)
+PALETTE = {
+    "h": (91, 58, 41),      # #5b3a29 warm brown hair
+    "H": (122, 80, 56),     # #7a5038 hair highlight
+    "b": (255, 111, 156),   # #ff6f9c pink hairbow
+    "B": (255, 179, 201),   # #ffb3c9 bow highlight
+    "s": (255, 227, 209),   # #ffe3d1 fair warm skin
+    "S": (245, 204, 179),   # #f5ccb3 chin shade
+    "c": (255, 159, 187),   # #ff9fbb soft rosy cheek
+    "e": (35, 25, 23),      # #231917 crisp dark eyes
+    "w": (255, 255, 255),   # #ffffff collar
+    "d": (255, 112, 157),   # #ff709d strawberry pink dress
+    "D": (230, 80, 130),    # #e65082 dress hem shade
+    "p": (255, 209, 224),   # #ffd1e0 dress highlight
+    "m": (217, 83, 111),    # #d9536f tiny smile mouth
+    "f": (107, 66, 50),     # #6b4232 little brown shoes
+}
+
+# Soft warm strawberry-cream macOS Big Sur+ squircle gradient
+BG_TOP = (255, 245, 248)      # airy blush cream
+BG_BOTTOM = (255, 214, 228)   # soft sakura milk
+GLOW_CENTER = (255, 255, 255) # gentle halo behind 小柒
+GROUND_SHADOW = (165, 88, 115, 58)
+SPARKLE_COLOR = (255, 209, 102)
 
 
 def write_png(path, width, height, rgba_rows):
@@ -42,28 +65,41 @@ def write_png(path, width, height, rgba_rows):
 
 def render_icon(size):
     rows = []
-    radius = size * 0.22
     pad = size * 0.08
     inner_min = pad
     inner_max = size - pad
-    grid_w = len(CLAWD[0])
-    grid_h = len(CLAWD)
+    radius = size * 0.22
 
-    cell = (size * 0.68) / grid_w
+    grid_w = len(GIRL_SPRITE[0])
+    grid_h = len(GIRL_SPRITE)
+
+    # Size sprite generously inside the rounded square
+    cell = (size * 0.62) / max(grid_w, grid_h)
     ox = (size - grid_w * cell) / 2.0
     oy = (size - grid_h * cell) / 2.0 - size * 0.01
 
     shadow_cx = size / 2.0
-    shadow_cy = oy + grid_h * cell + size * 0.025
-    shadow_rx = size * 0.26
-    shadow_ry = size * 0.04
+    shadow_cy = oy + grid_h * cell + size * 0.012
+    shadow_rx = size * 0.19
+    shadow_ry = size * 0.032
+
+    glow_cx = size / 2.0
+    glow_cy = size * 0.45
+    glow_r = size * 0.36
+
+    # Two cute tiny pixel sparkles in upper corners
+    sp_unit = max(1, int(round(size / 42)))
+    sparkles = [
+        (int(size * 0.20), int(size * 0.24)),
+        (int(size * 0.78), int(size * 0.22)),
+    ]
 
     for y in range(size):
         row = bytearray(size * 4)
         t = y / max(1, size - 1)
-        br = int(BG_TOP[0] * (1 - t) + BG_BOTTOM[0] * t)
-        bg = int(BG_TOP[1] * (1 - t) + BG_BOTTOM[1] * t)
-        bb = int(BG_TOP[2] * (1 - t) + BG_BOTTOM[2] * t)
+        base_r = BG_TOP[0] * (1 - t) + BG_BOTTOM[0] * t
+        base_g = BG_TOP[1] * (1 - t) + BG_BOTTOM[1] * t
+        base_b = BG_TOP[2] * (1 - t) + BG_BOTTOM[2] * t
 
         for x in range(size):
             # Rounded square mask (macOS Big Sur+ icon shape)
@@ -74,7 +110,18 @@ def render_icon(size):
                 continue
             alpha = 255 if dist <= radius - 0.5 else int(255 * (radius + 0.5 - dist))
 
-            r, g, b = br, bg, bb
+            # Soft radial halo behind 小柒
+            gd = ((x - glow_cx) ** 2 + (y - glow_cy) ** 2) ** 0.5
+            ga = max(0.0, 1.0 - gd / glow_r) * 0.42
+            r = int(base_r * (1 - ga) + GLOW_CENTER[0] * ga)
+            g = int(base_g * (1 - ga) + GLOW_CENTER[1] * ga)
+            b = int(base_b * (1 - ga) + GLOW_CENTER[2] * ga)
+
+            # Subtle inner light border for crispness on dark & light docks
+            if radius - 2.0 <= dist <= radius + 0.2 and size >= 64:
+                r = int(r * 0.90 + 255 * 0.10)
+                g = int(g * 0.90 + 255 * 0.10)
+                b = int(b * 0.90 + 255 * 0.10)
 
             # Ground shadow ellipse
             sdx = (x - shadow_cx) / shadow_rx
@@ -85,16 +132,21 @@ def render_icon(size):
                 g = int(g * (1 - sa) + GROUND_SHADOW[1] * sa)
                 b = int(b * (1 - sa) + GROUND_SHADOW[2] * sa)
 
-            # Pixel sprite
+            # Tiny pixel cross sparkles (only on 64px+ icons so tiny icons stay sharp)
+            if size >= 64:
+                for sx, sy in sparkles:
+                    if (abs(x - sx) <= sp_unit and abs(y - sy) <= sp_unit * 0.35) or (
+                        abs(y - sy) <= sp_unit and abs(x - sx) <= sp_unit * 0.35
+                    ):
+                        r, g, b = SPARKLE_COLOR
+
+            # Pixel sprite of 小柒
             gx = int((x - ox) // cell)
             gy = int((y - oy) // cell)
             if 0 <= gx < grid_w and 0 <= gy < grid_h:
-                ch = CLAWD[gy][gx]
-                if ch == "#":
-                    c = SHADOW if gy >= 6 else BODY
-                    r, g, b = c[0], c[1], c[2]
-                elif ch == "o":
-                    r, g, b = EYE[0], EYE[1], EYE[2]
+                ch = GIRL_SPRITE[gy][gx]
+                if ch in PALETTE:
+                    r, g, b = PALETTE[ch]
 
             idx = x * 4
             row[idx] = r
@@ -128,6 +180,7 @@ def main():
             if px not in cache:
                 cache[px] = render_icon(px)
             write_png(os.path.join(iconset, name), px, px, cache[px])
+        # Save a preview PNG in scratch only if needed
         subprocess.run(["iconutil", "-c", "icns", iconset, "-o", out_icns], check=True)
     print(f"Generated {out_icns}")
 

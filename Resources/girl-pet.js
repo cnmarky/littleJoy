@@ -25,6 +25,9 @@
     m: '#d9536f', // tiny smile mouth
     f: '#6b4232', // little brown shoes
     g: '#ffd166', // gold star sparkle
+    t: '#5ce1e6', // mint-cyan scooter deck & stem
+    T: '#2b9ea8', // scooter shade
+    k: '#334155', // wheel tire
   };
 
   // Every row is strictly 16 chars and mirror-symmetrical around col 7.5!
@@ -114,22 +117,23 @@
     '....ff....ff....',
   ];
 
-  const BODY_WALK_A = [
+  // Natural alternating gait for 小柒: one leg steps forward while the other stays planted!
+  const BODY_STEP_L = [
     '.....ddwwdd.....',
     '....sdddddds....',
     '...sddpddpdds...',
     '...sDDDDDDDDs...',
-    '....DD....DD....',
-    '...ff......ff...',
+    '...DD....DD.....',
+    '...ff....ff.....',
   ];
 
-  const BODY_WALK_B = [
+  const BODY_STEP_R = [
     '.....ddwwdd.....',
     '....sdddddds....',
     '...sddpddpdds...',
     '...sDDDDDDDDs...',
-    '.....DD..DD.....',
-    '.....ff..ff.....',
+    '.....DD....DD...',
+    '.....ff....ff...',
   ];
 
   const BODY_WAVE = [
@@ -157,6 +161,39 @@
     '....DDDDDDDD....',
     '....DD....DD....',
     '....ff....ff....',
+  ];
+
+  // Wide outstretched arms riding her scooter joyfully!
+  const BODY_SCOOTER = [
+    's....ddwwdd....s',
+    '.ss.sdddddds.ss.',
+    '..ssddpddpddss..',
+    '....DDDDDDDD....',
+    '.....DD..DD.....',
+    '.....ff..ff.....',
+  ];
+
+  // Pixel scooter drawn right under 小柒's shoes (flipped by travel direction)
+  const SCOOTER_RIGHT = [
+    '.............TT.',
+    '............ggT.',
+    '.............t..',
+    '.............t..',
+    '.............t..',
+    '...tttttttttttt.',
+    '..kkT.TTTTTT.kk.',
+    '..kk..........k.',
+  ];
+
+  const SCOOTER_RIGHT_ALT = [
+    '.............TT.',
+    '............ggT.',
+    '.............t..',
+    '.............t..',
+    '.............t..',
+    '...tttttttttttt.',
+    '..kT.TTTTTTT.Tk.',
+    '..kk..........k.',
   ];
 
   // Cute pixel floating icons
@@ -232,17 +269,23 @@
     let tick = 0;
 
     const stageWidth = () => Math.max(300, hostEl.clientWidth || window.innerWidth);
+    const stageHeight = () => Math.max(240, hostEl.clientHeight || window.innerHeight);
+    // Negative y is UP above ground; bun top is at OY*PX = 36px from canvas top, so minY stops bun right at screen top.
+    const minActorY = () => Math.min(0, -(stageHeight() - CANVAS_H + OY * PX));
     const rightReserve = () => Math.max(12, Number(hooks.getRightReserve ? hooks.getRightReserve() : 12) || 12);
     // 小柒 canvas has 24px transparent padding on right side (CANVAS_W=96, sprite=48 centered)
     const maxActorX = () => Math.max(20, stageWidth() - CANVAS_W - rightReserve() + 20);
-    let x = Math.round(stageWidth() * 0.56);
+    let x = Math.max(12, Math.round(maxActorX() - 62));
     let y = 0;
     let vx = 0;
     let vy = 0;
     let dir = 1;
     let walkSpeed = 1.0;
-    let mode = 'bounce'; // 'bounce' (front-facing joyful hop!) | 'idle' | 'walk' | 'drag' | 'ballistic' | 'react'
+    let mode = 'bounce'; // 'bounce' (front-facing joyful hop!) | 'idle' | 'walk' | 'scooter' | 'drag' | 'ballistic' | 'react'
     let modeUntil = performance.now() + 2600;
+    let scooterTargetX = 0;
+    let scooterSpeed = 4.2;
+    let nextScooterAt = performance.now() + 10000 + Math.random() * 20000;
     let reactKind = '';
     let reactUntil = 0;
     let reactCycle = 0;
@@ -333,11 +376,14 @@
 
       const walking = mode === 'walk' && y === 0;
       const bouncing = mode === 'bounce' && y === 0;
+      const scootering = mode === 'scooter' && y === 0;
       const bouncePhase = Math.floor(tick / 3) % 2;
+      const walkPhase = Math.floor(tick / 3) % 4;
 
       let bobY = 0;
-      if (bouncing) bobY = bouncePhase ? -2.2 : 0;
-      else if (walking) bobY = bouncePhase ? -1 : 0;
+      if (scootering) bobY = -2.0 + (Math.floor(tick / 2) % 2 ? -0.45 : 0);
+      else if (bouncing) bobY = bouncePhase ? -2.2 : 0;
+      else if (walking) bobY = (walkPhase === 1 || walkPhase === 3) ? -0.9 : 0;
       else bobY = Math.floor(tick / 9) % 2 ? -0.4 : 0;
 
       let head = HEAD_BASE;
@@ -360,11 +406,17 @@
           head = HEAD_HAPPY;
           body = (Math.floor(tick / 2) % 2) ? BODY_HOP : BODY_WAVE;
         }
+      } else if (scootering) {
+        head = HEAD_HAPPY;
+        body = BODY_SCOOTER;
       } else if (bouncing) {
         head = (Math.floor(tick / 12) % 3 === 0) ? HEAD_HAPPY : HEAD_BASE;
         body = bouncePhase ? BODY_HOP : BODY_IDLE;
       } else if (walking) {
-        body = bouncePhase ? BODY_WALK_A : BODY_WALK_B;
+        // Lead with the leg matching travel direction: right -> STEP_R first, left -> STEP_L first!
+        const first = dir >= 0 ? BODY_STEP_R : BODY_STEP_L;
+        const second = dir >= 0 ? BODY_STEP_L : BODY_STEP_R;
+        body = walkPhase === 0 ? first : (walkPhase === 2 ? second : BODY_IDLE);
       }
 
       if (!dragging && now >= reactUntil && now < blinkUntil) {
@@ -373,6 +425,18 @@
 
       // Strictly front-facing (never flipped asymmetrically!)
       const drawY = OY + bobY;
+      // Draw cute scooter behind/under her shoes when scootering
+      if (scootering) {
+        const scooterGrid = (Math.floor(tick / 2) % 2 === 0) ? SCOOTER_RIGHT : SCOOTER_RIGHT_ALT;
+        drawGrid(ctx, scooterGrid, OX, drawY + 10, PX, dir < 0);
+        // Little breeze lines trailing behind her!
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.72)';
+        const windX = dir >= 0 ? (OX - 4 - (tick % 3)) * PX : (OX + 17 + (tick % 3)) * PX;
+        ctx.fillRect(windX, (drawY + 13) * PX, PX * 2, 2);
+        ctx.fillRect(windX + (dir >= 0 ? -PX : PX), (drawY + 16) * PX, PX * 3, 2);
+        ctx.restore();
+      }
       drawGrid(ctx, head, OX, drawY, PX, false);
       drawGrid(ctx, body, OX, drawY + 10, PX, false);
 
@@ -424,7 +488,7 @@
     }
 
     function onPointerDown(e) {
-      if (!enabled) return;
+      if (!enabled || e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
       perchTarget = null;
@@ -469,7 +533,7 @@
 
       const maxX = maxActorX();
       x = Math.max(8, Math.min(maxX, px - dragOffsetX));
-      y = Math.min(0, Math.max(-220, py - dragOffsetY));
+      y = Math.min(0, Math.max(minActorY(), py - dragOffsetY));
       applyTransform(Math.max(-12, Math.min(12, dragVx * 1.3)));
     }
 
@@ -491,8 +555,8 @@
         const gCx = gRect.left + gRect.width / 2;
         const gBottom = gRect.bottom;
         const candidates = Array.from(
-          hostEl.querySelectorAll('.ag-v2-mascot-actor:not(.lj-girl-actor), .ag-v2-mini-crab-canvas')
-        );
+          hostEl.querySelectorAll('.ag-v2-mascot-actor, .ag-v2-mini-crab-canvas')
+        ).filter((cand) => cand !== el);
         let bestTarget = null;
         let minTop = Infinity;
         for (const cand of candidates) {
@@ -548,35 +612,44 @@
       }
 
       if (!dragging) {
+        if (perchTarget === el) perchTarget = null;
         if (perchTarget && perchTarget.isConnected) {
-          // Dynamically keep 小柒 above the HIGHEST pet in the same stack column!
           const s = getScale();
           const hostRect = hostEl.getBoundingClientRect();
-          const baseRect = perchTarget.getBoundingClientRect();
-          const colCx = baseRect.left + baseRect.width / 2;
+          const isHumanTarget = perchTarget.classList && (
+            perchTarget.classList.contains('lj-dad-actor') ||
+            perchTarget.classList.contains('lj-mom-actor') ||
+            perchTarget.classList.contains('lj-girl-actor')
+          );
           let topPet = perchTarget;
-          let minTop = baseRect.top;
-          const allInCol = hostEl.querySelectorAll('.ag-v2-mascot-actor:not(.lj-girl-actor), .ag-v2-mini-crab-canvas');
-          for (const cand of allInCol) {
-            const cs = window.getComputedStyle(cand);
-            if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
-            const r = cand.getBoundingClientRect();
-            if (r.width <= 0 || r.height <= 0) continue;
-            if (Math.abs((r.left + r.width / 2) - colCx) <= 28 && r.top < minTop) {
-              minTop = r.top;
-              topPet = cand;
+          // Only re-scan column for late-landing mini crabs when perched on a rig pet (never fight humans!)
+          if (!isHumanTarget) {
+            const baseRect = perchTarget.getBoundingClientRect();
+            const colCx = baseRect.left + baseRect.width / 2;
+            let minTop = baseRect.top;
+            const rigPets = hostEl.querySelectorAll('.ag-v2-mascot-actor:not(.lj-girl-actor), .ag-v2-mini-crab-canvas');
+            for (const cand of rigPets) {
+              const cs = window.getComputedStyle(cand);
+              if (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0) continue;
+              const r = cand.getBoundingClientRect();
+              if (r.width <= 0 || r.height <= 0) continue;
+              if (Math.abs((r.left + r.width / 2) - colCx) <= 28 && r.top < minTop) {
+                minTop = r.top;
+                topPet = cand;
+              }
             }
+            perchTarget = topPet;
           }
-          perchTarget = topPet;
           const tRect = topPet.getBoundingClientRect();
           const cx = (tRect.left + tRect.width / 2 - hostRect.left) / s;
           const botY = (tRect.bottom - hostRect.bottom) / s;
           const isMini = topPet.classList && topPet.classList.contains('ag-v2-mini-crab-canvas');
-          x = Math.round(cx - CANVAS_W / 2);
+          const isParent = topPet.classList && (topPet.classList.contains('lj-dad-actor') || topPet.classList.contains('lj-mom-actor'));
+          x = Math.max(8, Math.min(maxActorX(), Math.round(cx - CANVAS_W / 2)));
           // 小柒 shoes are 6px above her canvas bottom.
-          // Big pet head top ≈ 34px above r.bottom; mini crab hat top ≈ 26px above r.bottom.
-          y = Math.round(botY - (isMini ? 26 : 34) + 6);
-          el.style.zIndex = '40';
+          const headH = isMini ? 26 : (isParent ? 58 : 34);
+          y = Math.min(0, Math.max(minActorY(), Math.round(botY - headH + 6)));
+          el.style.zIndex = isHumanTarget ? String((parseInt(topPet.style.zIndex, 10) || 16) + 2) : '40';
           applyTransform(Math.sin(tick * 0.25) * 3.0);
           drawFrame(now);
           return;
@@ -589,6 +662,8 @@
           x += vx;
           y += vy;
           const maxX = maxActorX();
+          const minY = minActorY();
+          if (y < minY) { y = minY; vy = Math.abs(vy) * 0.45; }
           if (x < 8) { x = 8; vx = Math.abs(vx) * 0.6; dir = 1; }
           if (x > maxX) { x = maxX; vx = -Math.abs(vx) * 0.6; dir = -1; }
           if (y >= 0) {
@@ -602,36 +677,72 @@
               if (mode === 'ballistic') {
                 mode = 'bounce';
                 modeUntil = now + 1600;
+                if (!perchTarget) el.style.zIndex = '18';
               }
             }
           }
           applyTransform(0);
         } else if (now >= reactUntil) {
-          if (now >= modeUntil) {
-            const roll = Math.random();
-            if (roll < 0.55) {
-              // High-frequency joyful bouncing in place facing front!
-              mode = 'bounce';
-              modeUntil = now + 1800 + Math.random() * 2600;
-              if (Math.random() < 0.35) spawnFloater(ICON_NOTE, 1, 8, 0.35);
-            } else if (roll < 0.85) {
-              // Short gentle stroll
-              mode = 'walk';
-              dir = Math.random() < 0.5 ? -1 : 1;
-              walkSpeed = 0.8 + Math.random() * 0.6;
-              modeUntil = now + 1300 + Math.random() * 2200;
-            } else {
-              mode = 'idle';
-              modeUntil = now + 1000 + Math.random() * 1400;
-            }
-          }
-          if (mode === 'walk') {
+          if (mode === 'scooter') {
             const maxX = maxActorX();
-            x += dir * walkSpeed;
-            if (x < 12) { x = 12; dir = 1; }
-            if (x > maxX) { x = maxX; dir = -1; }
+            const delta = scooterTargetX - x;
+            const stepDist = Math.max(2.6, Math.min(scooterSpeed, Math.abs(delta) * 0.14));
+            if (Math.abs(delta) <= 4) {
+              x = scooterTargetX;
+              mode = 'bounce';
+              modeUntil = now + 1800 + Math.random() * 2000;
+              spawnFloater(ICON_STAR, 2, 10, 0.35);
+            } else {
+              dir = delta >= 0 ? 1 : -1;
+              x = Math.max(12, Math.min(maxX, x + dir * stepDist));
+            }
+            applyTransform(dir * 2.2);
+          } else {
+            if (now >= modeUntil) {
+              const roll = Math.random();
+              const canScooter = (now >= nextScooterAt);
+              if (canScooter && roll < 0.26) {
+                // Joyful scooter glide across 5%–30% of screen width!
+                const sw = stageWidth();
+                const maxX = maxActorX();
+                const dist = sw * (0.05 + Math.random() * 0.25);
+                const canRight = (maxX - x) >= Math.max(40, dist * 0.6);
+                const canLeft = (x - 12) >= Math.max(40, dist * 0.6);
+                let sDir = Math.random() < 0.5 ? -1 : 1;
+                if (sDir > 0 && !canRight) sDir = -1;
+                if (sDir < 0 && !canLeft) sDir = 1;
+                dir = sDir;
+                scooterTargetX = Math.max(12, Math.min(maxX, x + dir * dist));
+                scooterSpeed = 4.6 + Math.random() * 1.6;
+                mode = 'scooter';
+                nextScooterAt = now + 10000 + Math.random() * 20000;
+                modeUntil = now + 7000;
+                spawnFloater(ICON_NOTE, 2, 10, 0.38);
+                hooks.onSfx && hooks.onSfx('wave');
+              } else if (roll < 0.64) {
+                // High-frequency joyful bouncing in place facing front!
+                mode = 'bounce';
+                modeUntil = now + 1800 + Math.random() * 2600;
+                if (Math.random() < 0.35) spawnFloater(ICON_NOTE, 1, 8, 0.35);
+              } else if (roll < 0.88) {
+                // Short gentle stroll
+                mode = 'walk';
+                dir = Math.random() < 0.5 ? -1 : 1;
+                walkSpeed = 0.8 + Math.random() * 0.6;
+                modeUntil = now + 1300 + Math.random() * 2200;
+              } else {
+                mode = 'idle';
+                modeUntil = now + 1000 + Math.random() * 1400;
+              }
+            }
+            if (mode === 'walk') {
+              const maxX = maxActorX();
+              x += dir * walkSpeed;
+              if (x < 12) { x = 12; dir = 1; }
+              if (x > maxX) { x = maxX; dir = -1; }
+            }
+            applyTransform(0);
           }
-          applyTransform(0);
         } else if (reactKind === 'shy') {
           applyTransform(Math.sin(tick * 0.8) * 5.5);
         } else if (reactKind === 'spin') {
@@ -668,11 +779,15 @@
       },
       launch() {
         if (!enabled) return;
-        vy = -13.5 - Math.random() * 2.5;
+        perchTarget = null;
+        el.style.zIndex = '60';
+        // Compute exact upward velocity to reach the top ceiling smoothly on any screen size!
+        const travel = Math.abs(minActorY());
+        vy = -Math.max(15, Math.sqrt(2 * 0.85 * travel) * (0.94 + Math.random() * 0.14));
         vx = (Math.random() - 0.5) * 4.5;
         mode = 'ballistic';
         reactKind = 'jump';
-        reactUntil = performance.now() + 1400;
+        reactUntil = performance.now() + 1800;
         spawnFloater(ICON_STAR, 4, 14, 0.5);
       },
       disco() {
@@ -694,7 +809,7 @@
         vy = Math.min(vy, -7.6);
       },
       perchOn(targetEl) {
-        if (!enabled || !targetEl) return;
+        if (!enabled || !targetEl || targetEl === el) return;
         perchTarget = targetEl;
         el.style.zIndex = '40';
         mode = 'react';
@@ -711,6 +826,21 @@
         mode = 'ballistic';
         reactKind = 'jump';
         reactUntil = performance.now() + 1100;
+      },
+      scatterTo(ratio) {
+        if (!enabled) return;
+        perchTarget = null;
+        el.style.zIndex = '18';
+        const maxX = maxActorX();
+        x = Math.max(12, Math.min(maxX, Math.round(stageWidth() * ratio - CANVAS_W / 2)));
+        y = 0;
+        vx = 0;
+        vy = -5.8;
+        mode = 'ballistic';
+        reactKind = 'wave';
+        reactUntil = performance.now() + 900;
+        applyTransform(0);
+        hooks.onHitboxDirty && hooks.onHitboxDirty();
       },
       dispose() {
         clearInterval(timer);

@@ -3,8 +3,32 @@ import ServiceManagement
 import WebKit
 
 final class TransparentWebView: WKWebView {
+    var populateMenu: ((NSMenu) -> Void)?
+
     override var isOpaque: Bool {
         return false
+    }
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let populate = populateMenu else { return nil }
+        let menu = NSMenu(title: "LittleJoy")
+        populate(menu)
+        return menu
+    }
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        menu.removeAllItems()
+        populateMenu?(menu)
+    }
+}
+
+final class PanelWebView: WKWebView {
+    override func menu(for event: NSEvent) -> NSMenu? {
+        return nil
+    }
+
+    override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
+        menu.removeAllItems()
     }
 }
 
@@ -31,24 +55,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private var statusItem: NSStatusItem!
     private var controlPanel: ControlPanel!
     private var panelContainer: GlassContainerView!
-    private var panelWebView: WKWebView!
+    private var panelWebView: PanelWebView!
     private var outsideClickMonitor: Any?
+    private var rightClickMonitor: Any?
     private var hitCheckTimer: Timer?
 
     private var petRects: [NSRect] = []
     private var viewportHeight: CGFloat = 420
     private var isDraggingPet: Bool = false
     private var lastSentCursorX: CGFloat = -9999
+    private var sfxCache: [String: Data] = [:]
+    private var activeSounds: [NSSound] = []
 
     // Preferences
     private let defaults = UserDefaults.standard
-    private var squad: String = "quad-minis"
+    private var squad: String = "off"
     private var scale: Double = 1.25
     private var dockMode: String = "aboveDock" // "aboveDock" | "screenBottom"
     private var alwaysOnTop: Bool = true
     private var soundEnabled: Bool = true
     private var followCursor: Bool = false
     private var girlEnabled: Bool = true
+    private var dadEnabled: Bool = true
+    private var momEnabled: Bool = true
     private var babyEnabled: Bool = true
     private var babyDueDate: String = "2027-06-27"
 
@@ -84,6 +113,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         setupWebView()
         setupControlPanel()
         setupStatusBar()
+        setupRightClickMonitor()
         startHitTestTimer()
 
         NotificationCenter.default.addObserver(
@@ -98,12 +128,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             name: NSWorkspace.didWakeNotification,
             object: nil
         )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(systemDidWake),
+            name: NSWorkspace.screensDidWakeNotification,
+            object: nil
+        )
     }
 
     func applicationWillTerminate(_ notification: Notification) {
         hitCheckTimer?.invalidate()
         hitCheckTimer = nil
         removeOutsideClickMonitor()
+        if let rc = rightClickMonitor {
+            NSEvent.removeMonitor(rc)
+            rightClickMonitor = nil
+        }
     }
 
     // MARK: - Preferences
@@ -129,6 +169,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         if defaults.object(forKey: "girlEnabled") != nil {
             girlEnabled = defaults.bool(forKey: "girlEnabled")
         }
+        if defaults.object(forKey: "dadEnabled") != nil {
+            dadEnabled = defaults.bool(forKey: "dadEnabled")
+        }
+        if defaults.object(forKey: "momEnabled") != nil {
+            momEnabled = defaults.bool(forKey: "momEnabled")
+        }
         if defaults.object(forKey: "babyEnabled") != nil {
             babyEnabled = defaults.bool(forKey: "babyEnabled")
         }
@@ -145,6 +191,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         defaults.set(soundEnabled, forKey: "soundEnabled")
         defaults.set(followCursor, forKey: "followCursor")
         defaults.set(girlEnabled, forKey: "girlEnabled")
+        defaults.set(dadEnabled, forKey: "dadEnabled")
+        defaults.set(momEnabled, forKey: "momEnabled")
         defaults.set(babyEnabled, forKey: "babyEnabled")
         defaults.set(babyDueDate, forKey: "babyDueDate")
     }
@@ -211,11 +259,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
 
     private func targetWindowFrame() -> NSRect {
         guard let screen = NSScreen.main ?? NSScreen.screens.first else {
-            return NSRect(x: 0, y: 0, width: 1280, height: windowHeight)
+            return NSRect(x: 0, y: 0, width: 1280, height: 800)
         }
+        // Span the full available screen height so 小柒 (and fireworks/balloons/bubbles/snow)
+        // can soar all the way to the very top of the screen without ever getting clipped.
+        // Smart click-through keeps 100% of empty desktop space clickable.
         let ref = (dockMode == "aboveDock") ? screen.visibleFrame : screen.frame
-        let h = min(windowHeight, ref.height)
-        return NSRect(x: ref.minX, y: ref.minY, width: ref.width, height: h)
+        return ref
     }
 
     private func applyWindowGeometryAndLevel() {
@@ -246,6 +296,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     private func setupWebView() {
         let contentController = WKUserContentController()
         contentController.add(self, name: "hitboxes")
+        contentController.add(self, name: "sfx")
 
         let config = WKWebViewConfiguration()
         config.userContentController = contentController
@@ -259,6 +310,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         webView.setValue(false, forKey: "drawsBackground")
         webView.allowsBackForwardNavigationGestures = false
         webView.underPageBackgroundColor = .clear
+        webView.populateMenu = { [weak self] menu in
+            self?.populatePetContextMenu(menu)
+        }
 
         window.contentView?.addSubview(webView)
 
@@ -305,7 +359,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         panelContainer.layer?.borderWidth = 1.0
         panelContainer.layer?.borderColor = NSColor(white: 1.0, alpha: 0.14).cgColor
 
-        panelWebView = WKWebView(frame: panelContainer.bounds, configuration: config)
+        panelWebView = PanelWebView(frame: panelContainer.bounds, configuration: config)
         panelWebView.autoresizingMask = [.width, .height]
         panelWebView.setValue(false, forKey: "drawsBackground")
         panelWebView.navigationDelegate = self
@@ -402,6 +456,119 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
         }
     }
 
+    // MARK: - Native Right-Click Interaction & Mood Menu
+
+    private var lastContextMenuAt: TimeInterval = 0
+
+    private func setupRightClickMonitor() {
+        rightClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.rightMouseDown, .leftMouseDown]) { [weak self] event in
+            guard let self = self else { return event }
+            let isRightClick = (event.type == .rightMouseDown) ||
+                (event.type == .leftMouseDown && event.modifierFlags.contains(.control))
+            guard isRightClick else { return event }
+
+            if event.window === self.window {
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - self.lastContextMenuAt > 0.25 {
+                    self.lastContextMenuAt = now
+                    let screenPt = NSEvent.mouseLocation
+                    DispatchQueue.main.async { [weak self] in
+                        self?.showPetContextMenu(atScreenPoint: screenPt)
+                    }
+                }
+                return nil // consume BEFORE WKWebView can start a stuck drag or show Reload
+            }
+            if event.window === self.controlPanel {
+                return nil // suppress default WKWebView context menu in control panel too
+            }
+            return event
+        }
+    }
+
+    private func populatePetContextMenu(_ menu: NSMenu) {
+        menu.autoenablesItems = false
+        menu.appearance = NSAppearance(named: .darkAqua)
+
+        let interactHeader = NSMenuItem(title: "互动", action: nil, keyEquivalent: "")
+        interactHeader.isEnabled = false
+        menu.addItem(interactHeader)
+
+        let interactItems: [(String, String)] = [
+            ("全部起飞", "superJump"),
+            ("蹦迪模式", "disco"),
+            ("爱心爆发", "hearts"),
+            ("叠罗汉", "stack"),
+            ("散开", "unstack"),
+        ]
+        for (title, action) in interactItems {
+            let item = NSMenuItem(title: title, action: #selector(handleContextAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = action
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+
+        let moodHeader = NSMenuItem(title: "氛围", action: nil, keyEquivalent: "")
+        moodHeader.isEnabled = false
+        menu.addItem(moodHeader)
+
+        let moodItems: [(String, String)] = [
+            ("烟花派对", "fireworks"),
+            ("流星许愿", "meteor"),
+            ("气球飘起", "balloons"),
+            ("彩虹星雨", "rainbow"),
+            ("泡泡浴", "bubbles"),
+            ("樱花飘落", "sakura"),
+            ("漫天飞雪", "snow"),
+        ]
+        for (title, action) in moodItems {
+            let item = NSMenuItem(title: title, action: #selector(handleContextAction(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = action
+            menu.addItem(item)
+        }
+
+        menu.addItem(.separator())
+
+        let openPanelItem = NSMenuItem(title: "打开控制面板…", action: #selector(openPanelFromMenu(_:)), keyEquivalent: "")
+        openPanelItem.target = self
+        menu.addItem(openPanelItem)
+
+        menu.addItem(.separator())
+
+        let restAllItem = NSMenuItem(title: "全员休息", action: #selector(restAllFromMenu(_:)), keyEquivalent: "")
+        restAllItem.target = self
+        menu.addItem(restAllItem)
+    }
+
+    @objc private func restAllFromMenu(_ sender: AnyObject?) {
+        squad = "off"
+        dadEnabled = false
+        momEnabled = false
+        girlEnabled = false
+        babyEnabled = false
+        savePreferences()
+        syncAllSettingsToJS()
+        syncPanelState()
+    }
+
+    private func showPetContextMenu(atScreenPoint screenPoint: NSPoint) {
+        let menu = NSMenu(title: "LittleJoy")
+        populatePetContextMenu(menu)
+        // Pop up in global screen coordinates (reliable regardless of WKWebView hierarchy or flipped coords!)
+        menu.popUp(positioning: nil, at: screenPoint, in: nil)
+    }
+
+    @objc private func handleContextAction(_ sender: NSMenuItem) {
+        guard let action = sender.representedObject as? String else { return }
+        webView.evaluateJavaScript("window.LittleJoy && window.LittleJoy.action('\(escapeJS(action))');", completionHandler: nil)
+    }
+
+    @objc private func openPanelFromMenu(_ sender: AnyObject?) {
+        showControlPanel()
+    }
+
     // MARK: - Sync Helpers
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
@@ -420,6 +587,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
           window.LittleJoy.setSound(\(soundEnabled ? "true" : "false"));
           window.LittleJoy.setFollowCursor(\(followCursor ? "true" : "false"));
           window.LittleJoy.setGirlEnabled(\(girlEnabled ? "true" : "false"));
+          window.LittleJoy.setDadEnabled(\(dadEnabled ? "true" : "false"));
+          window.LittleJoy.setMomEnabled(\(momEnabled ? "true" : "false"));
           window.LittleJoy.setBabyDueDate('\(escapeJS(babyDueDate))');
           window.LittleJoy.setBabyEnabled(\(babyEnabled ? "true" : "false"));
         }
@@ -438,6 +607,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             soundEnabled: \(soundEnabled ? "true" : "false"),
             followCursor: \(followCursor ? "true" : "false"),
             girlEnabled: \(girlEnabled ? "true" : "false"),
+            dadEnabled: \(dadEnabled ? "true" : "false"),
+            momEnabled: \(momEnabled ? "true" : "false"),
             babyEnabled: \(babyEnabled ? "true" : "false"),
             babyDueDate: '\(escapeJS(babyDueDate))',
             launchAtLogin: \(isLaunchAtLoginEnabled ? "true" : "false")
@@ -461,7 +632,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
     }
 
     @objc private func systemDidWake() {
-        webView?.evaluateJavaScript("window.LittleJoy && window.LittleJoy.resetAudio && window.LittleJoy.resetAudio();", completionHandler: nil)
+        // CoreAudio & Bluetooth outputs take 1-4s to reconnect after deep sleep.
+        // Retry audio context reset across staggered intervals so sound always comes back.
+        for delay in [0.8, 2.5, 5.0] {
+            DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+                self?.webView?.evaluateJavaScript(
+                    "window.LittleJoy && window.LittleJoy.resetAudio && window.LittleJoy.resetAudio();",
+                    completionHandler: nil
+                )
+            }
+        }
     }
 
     // MARK: - WKScriptMessageHandler
@@ -471,7 +651,230 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
             handleHitboxes(message.body)
         } else if message.name == "panel" {
             handlePanelMessage(message.body)
+        } else if message.name == "sfx" {
+            if soundEnabled, let body = message.body as? [String: Any], let name = body["name"] as? String {
+                playNativeSfx(name)
+            }
         }
+    }
+
+    // MARK: - Native CoreAudio 8-bit Sound Engine (100% immune to WKWebView sleep bugs!)
+
+    private struct ToneSpec {
+        let startFreq: Double
+        let endFreq: Double
+        let duration: Double
+        let delay: Double
+        let volume: Double
+        let wave: Int // 0=sine, 1=triangle, 2=square, 3=noisePop
+    }
+
+    private func buildWavData(tones: [ToneSpec]) -> Data {
+        let sampleRate = 22050
+        let totalDur = (tones.map { $0.delay + $0.duration }.max() ?? 0.1) + 0.04
+        let numSamples = max(1, Int(Double(sampleRate) * totalDur))
+        var samples = [Float](repeating: 0.0, count: numSamples)
+
+        for t in tones {
+            let startIdx = max(0, Int(t.delay * Double(sampleRate)))
+            let len = max(1, Int(t.duration * Double(sampleRate)))
+            var phase = 0.0
+            for i in 0..<len {
+                let idx = startIdx + i
+                if idx >= numSamples { break }
+                let prog = Double(i) / Double(len)
+                // Smooth attack/release envelope
+                let env: Double
+                if prog < 0.08 {
+                    env = prog / 0.08
+                } else {
+                    env = pow(1.0 - prog, 1.35)
+                }
+                let val: Double
+                if t.wave == 3 {
+                    val = Double.random(in: -1.0...1.0)
+                } else {
+                    let freq = t.startFreq * pow(max(40.0, t.endFreq) / max(40.0, t.startFreq), prog)
+                    phase += (2.0 * Double.pi * freq) / Double(sampleRate)
+                    let norm = (phase / (2.0 * Double.pi)).truncatingRemainder(dividingBy: 1.0)
+                    switch t.wave {
+                    case 1: val = 4.0 * abs(norm - 0.5) - 1.0 // triangle
+                    case 2: val = norm < 0.5 ? 0.8 : -0.8     // square
+                    default: val = sin(phase)                  // sine
+                    }
+                }
+                samples[idx] += Float(val * env * t.volume)
+            }
+        }
+
+        // Convert to 16-bit PCM WAV
+        var pcm = Data(capacity: numSamples * 2)
+        for s in samples {
+            let clamped = max(-0.98, min(0.98, s))
+            var int16 = Int16(clamped * 32767.0).littleEndian
+            withUnsafeBytes(of: &int16) { pcm.append(contentsOf: $0) }
+        }
+
+        var wav = Data(capacity: 44 + pcm.count)
+        func appendStr(_ str: String) { wav.append(contentsOf: str.utf8) }
+        func appendU32(_ v: UInt32) { var le = v.littleEndian; withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) } }
+        func appendU16(_ v: UInt16) { var le = v.littleEndian; withUnsafeBytes(of: &le) { wav.append(contentsOf: $0) } }
+
+        appendStr("RIFF")
+        appendU32(UInt32(36 + pcm.count))
+        appendStr("WAVEfmt ")
+        appendU32(16)
+        appendU16(1) // PCM
+        appendU16(1) // mono
+        appendU32(UInt32(sampleRate))
+        appendU32(UInt32(sampleRate * 2))
+        appendU16(2)
+        appendU16(16)
+        appendStr("data")
+        appendU32(UInt32(pcm.count))
+        wav.append(pcm)
+        return wav
+    }
+
+    private func sfxData(for name: String) -> Data? {
+        if let cached = sfxCache[name] { return cached }
+        let tones: [ToneSpec]
+        switch name {
+        case "poke":
+            tones = [
+                ToneSpec(startFreq: 520, endFreq: 780, duration: 0.08, delay: 0, volume: 0.16, wave: 1),
+                ToneSpec(startFreq: 780, endFreq: 1040, duration: 0.09, delay: 0.05, volume: 0.13, wave: 0),
+            ]
+        case "grab":
+            tones = [ToneSpec(startFreq: 340, endFreq: 560, duration: 0.07, delay: 0, volume: 0.14, wave: 0)]
+        case "drop":
+            tones = [ToneSpec(startFreq: 460, endFreq: 210, duration: 0.11, delay: 0, volume: 0.13, wave: 1)]
+        case "toss":
+            tones = [
+                ToneSpec(startFreq: 300, endFreq: 920, duration: 0.16, delay: 0, volume: 0.15, wave: 1),
+                ToneSpec(startFreq: 920, endFreq: 620, duration: 0.12, delay: 0.14, volume: 0.11, wave: 0),
+            ]
+        case "pop":
+            tones = [
+                ToneSpec(startFreq: 680, endFreq: 180, duration: 0.05, delay: 0, volume: 0.12, wave: 2),
+                ToneSpec(startFreq: 1000, endFreq: 400, duration: 0.04, delay: 0, volume: 0.09, wave: 3),
+            ]
+        case "bubblePop":
+            tones = [
+                ToneSpec(startFreq: 520, endFreq: 1200, duration: 0.06, delay: 0, volume: 0.13, wave: 0),
+                ToneSpec(startFreq: 1200, endFreq: 600, duration: 0.03, delay: 0.02, volume: 0.06, wave: 3),
+            ]
+        case "fireworks":
+            tones = (0..<5).flatMap { i -> [ToneSpec] in
+                let d = Double(i) * 0.24
+                return [
+                    ToneSpec(startFreq: 220 + Double(i) * 35, endFreq: 780 + Double(i) * 60, duration: 0.13, delay: d, volume: 0.09, wave: 0),
+                    ToneSpec(startFreq: 1000, endFreq: 500, duration: 0.10, delay: d + 0.13, volume: 0.11, wave: 3),
+                    ToneSpec(startFreq: 980 + Double(i) * 90, endFreq: 1320 + Double(i) * 40, duration: 0.09, delay: d + 0.14, volume: 0.09, wave: 1),
+                ]
+            }
+        case "meteor":
+            tones = (0..<3).flatMap { i -> [ToneSpec] in
+                let d = Double(i) * 0.34
+                return [
+                    ToneSpec(startFreq: 1480 - Double(i) * 120, endFreq: 420, duration: 0.34, delay: d, volume: 0.11, wave: 0),
+                    ToneSpec(startFreq: 1180 - Double(i) * 90, endFreq: 760, duration: 0.22, delay: d + 0.06, volume: 0.08, wave: 1),
+                ]
+            }
+        case "balloons":
+            tones = (0..<4).map { i in
+                ToneSpec(startFreq: 320 + Double(i) * 80, endFreq: 640 + Double(i) * 110, duration: 0.11, delay: Double(i) * 0.12, volume: 0.12, wave: 0)
+            }
+        case "bubbles":
+            tones = (0..<5).map { i in
+                ToneSpec(startFreq: 420 + Double(i) * 90, endFreq: 780 + Double(i) * 110, duration: 0.09, delay: Double(i) * 0.11, volume: 0.10, wave: 0)
+            }
+        case "rainbow":
+            let fs = [523.25, 659.25, 783.99, 987.77, 1046.5, 1318.5, 1567.98]
+            tones = fs.enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f * 1.02, duration: 0.18, delay: Double(i) * 0.065, volume: 0.12, wave: 1)
+            }
+        case "superJump":
+            tones = [
+                ToneSpec(startFreq: 210, endFreq: 880, duration: 0.22, delay: 0, volume: 0.09, wave: 2),
+                ToneSpec(startFreq: 280, endFreq: 1080, duration: 0.22, delay: 0.08, volume: 0.11, wave: 1),
+                ToneSpec(startFreq: 360, endFreq: 1280, duration: 0.18, delay: 0.16, volume: 0.11, wave: 0),
+            ]
+        case "disco":
+            let ns = [330.0, 330, 440, 392, 330, 294, 330, 440, 523, 494, 440, 392]
+            tones = ns.enumerated().flatMap { i, f -> [ToneSpec] in
+                var list = [ToneSpec(startFreq: f, endFreq: f, duration: 0.11, delay: Double(i) * 0.14, volume: 0.065, wave: 2)]
+                if i % 2 == 0 {
+                    list.append(ToneSpec(startFreq: f / 2, endFreq: f / 2, duration: 0.09, delay: Double(i) * 0.14, volume: 0.10, wave: 1))
+                }
+                return list
+            }
+        case "sakura":
+            let fs = [784.0, 659.25, 587.33, 659.25, 880]
+            tones = fs.enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f * 0.99, duration: 0.26, delay: Double(i) * 0.14, volume: 0.09, wave: 0)
+            }
+        case "snow":
+            let fs = [1046.5, 987.77, 1318.5, 1174.66, 1567.98]
+            tones = fs.enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f, duration: 0.28, delay: Double(i) * 0.16, volume: 0.08, wave: 0)
+            }
+        case "hearts", "girlHeart":
+            let fs = [523.25, 659.25, 783.99, 1046.5, 1318.5]
+            tones = fs.enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f * 1.01, duration: 0.20, delay: Double(i) * 0.075, volume: 0.11, wave: 1)
+            }
+        case "girlSpin":
+            let fs = [587.3, 698.5, 880, 1174.7]
+            tones = fs.enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f * 1.05, duration: 0.10, delay: Double(i) * 0.055, volume: 0.11, wave: 0)
+            }
+        case "girlShy":
+            tones = [
+                ToneSpec(startFreq: 523.25, endFreq: 587.33, duration: 0.12, delay: 0, volume: 0.11, wave: 0),
+                ToneSpec(startFreq: 659.25, endFreq: 622.25, duration: 0.14, delay: 0.09, volume: 0.10, wave: 0),
+            ]
+        case "girlWave":
+            tones = [523.25, 659.25, 783.99].enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f, duration: 0.10, delay: Double(i) * 0.08, volume: 0.12, wave: 1)
+            }
+        case "girlSparkle":
+            tones = [784.0, 1046.5, 1318.5, 1568.0].enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f * 1.04, duration: 0.12, delay: Double(i) * 0.05, volume: 0.11, wave: 1)
+            }
+        case "babyHeartbeat":
+            tones = [
+                ToneSpec(startFreq: 180, endFreq: 120, duration: 0.11, delay: 0, volume: 0.13, wave: 0),
+                ToneSpec(startFreq: 160, endFreq: 110, duration: 0.12, delay: 0.14, volume: 0.10, wave: 0),
+                ToneSpec(startFreq: 587.33, endFreq: 659.25, duration: 0.20, delay: 0.08, volume: 0.09, wave: 0),
+                ToneSpec(startFreq: 880, endFreq: 880, duration: 0.26, delay: 0.22, volume: 0.08, wave: 0),
+            ]
+        case "stack":
+            tones = [320.0, 440, 580].enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f * 1.1, duration: 0.08, delay: Double(i) * 0.07, volume: 0.12, wave: 1)
+            }
+        case "hop":
+            tones = [
+                ToneSpec(startFreq: 420, endFreq: 680, duration: 0.10, delay: 0, volume: 0.13, wave: 1),
+                ToneSpec(startFreq: 540, endFreq: 780, duration: 0.10, delay: 0.14, volume: 0.11, wave: 0),
+            ]
+        case "celebrate":
+            tones = [523.25, 659.25, 783.99, 1046.5].enumerated().map { i, f in
+                ToneSpec(startFreq: f, endFreq: f, duration: 0.15, delay: Double(i) * 0.08, volume: 0.12, wave: 1)
+            }
+        default:
+            return nil
+        }
+        let data = buildWavData(tones: tones)
+        sfxCache[name] = data
+        return data
+    }
+
+    private func playNativeSfx(_ name: String) {
+        activeSounds.removeAll { !$0.isPlaying }
+        guard let data = sfxData(for: name), let sound = NSSound(data: data) else { return }
+        activeSounds.append(sound)
+        sound.play()
     }
 
     private func handlePanelMessage(_ bodyAny: Any) {
@@ -504,6 +907,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, WKScriptMessageHandler
                 girlEnabled = v
                 savePreferences()
                 webView.evaluateJavaScript("window.LittleJoy && window.LittleJoy.setGirlEnabled(\(girlEnabled ? "true" : "false"));", completionHandler: nil)
+            }
+        case "setDadEnabled":
+            if let v = body["value"] as? Bool {
+                dadEnabled = v
+                savePreferences()
+                webView.evaluateJavaScript("window.LittleJoy && window.LittleJoy.setDadEnabled(\(dadEnabled ? "true" : "false"));", completionHandler: nil)
+            }
+        case "setMomEnabled":
+            if let v = body["value"] as? Bool {
+                momEnabled = v
+                savePreferences()
+                webView.evaluateJavaScript("window.LittleJoy && window.LittleJoy.setMomEnabled(\(momEnabled ? "true" : "false"));", completionHandler: nil)
             }
         case "setScale":
             if let v = numberVal(body["value"]) {
